@@ -7,7 +7,10 @@ signal changed
 var level := 1
 
 ## Adaptive resolution: trades sharpness for frame rate while racing.
+## The race switches `adaptive` on; Game.settings.auto_res can veto it.
 var adaptive := false
+var auto_res := true
+var fps_cap := 60
 var _scale := 1.0
 var _acc := 0.0
 var _frames := 0
@@ -16,14 +19,37 @@ func _ready() -> void:
 	var g := get_node_or_null("/root/Game")
 	if g:
 		g.settings_changed.connect(_on_settings)
+		_read_frame_settings(g)
 		apply(int(g.settings.get("quality", 1)))
 	else:
 		apply(level)
 
 func _on_settings() -> void:
-	var q := int(get_node("/root/Game").settings.get("quality", 1))
+	var g := get_node("/root/Game")
+	_read_frame_settings(g)
+	var q := int(g.settings.get("quality", 1))
 	if q != level:
 		apply(q)
+
+func _read_frame_settings(g: Node) -> void:
+	fps_cap = int(g.settings.get("fps", 60))
+	Engine.max_fps = maxi(fps_cap, 0)      # 0 = as fast as the display allows
+	auto_res = bool(g.settings.get("auto_res", true))
+	_acc = 0.0
+	_frames = 0
+	if not auto_res:
+		_set_scale(pick(0.65, 0.8, 1.0))
+
+func _set_scale(s: float) -> void:
+	_scale = s
+	get_tree().root.scaling_3d_scale = s
+
+## Frame rate the adaptive resolution tries to hold.
+func target_fps() -> float:
+	var hz := DisplayServer.screen_get_refresh_rate()
+	if hz <= 0.0:
+		hz = 60.0
+	return minf(float(fps_cap), hz) if fps_cap > 0 else minf(hz, 60.0)
 
 func apply(l: int) -> void:
 	level = clampi(l, 0, 2)
@@ -37,7 +63,7 @@ func apply(l: int) -> void:
 	changed.emit()
 
 func _process(dt: float) -> void:
-	if not adaptive or dt > 0.25:  # ignore loading hitches
+	if not adaptive or not auto_res or dt > 0.25:  # ignore loading hitches
 		return
 	_acc += dt
 	_frames += 1
@@ -47,14 +73,14 @@ func _process(dt: float) -> void:
 	_acc = 0.0
 	_frames = 0
 	var top: float = pick(0.65, 0.8, 1.0)
-	var target := _scale
-	if fps < 50.0:
-		target = maxf(0.5, _scale - (0.12 if fps < 38.0 else 0.06))
-	elif fps > 57.5:
-		target = minf(top, _scale + 0.02)
-	if absf(target - _scale) > 0.001:
-		_scale = target
-		get_tree().root.scaling_3d_scale = _scale
+	var goal := target_fps()
+	var want := _scale
+	if fps < goal * 0.83:
+		want = maxf(0.5, _scale - (0.12 if fps < goal * 0.63 else 0.06))
+	elif fps > goal * 0.955:
+		want = minf(top, _scale + 0.02)
+	if absf(want - _scale) > 0.001:
+		_set_scale(want)
 
 func pick(lo: Variant, md: Variant, hi: Variant) -> Variant:
 	return [lo, md, hi][level]

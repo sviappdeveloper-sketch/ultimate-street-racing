@@ -39,6 +39,16 @@ func _ready() -> void:
 	for n in Sfx.NAMES:
 		check(Sfx._streams.has(n), "missing sound " + n)
 	check(AudioServer.get_bus_index("Music") > 0 and AudioServer.get_bus_index("Sfx") > 0, "buses")
+	check(AudioServer.get_bus_index("Engine") > 0, "Engine bus")
+	Game.settings["engine"] = 0.0
+	Game.settings_changed.emit()
+	check(AudioServer.is_bus_mute(AudioServer.get_bus_index("Engine")), "engine 0 does not mute")
+	check(not AudioServer.is_bus_mute(AudioServer.get_bus_index("Sfx")), "engine setting mutes Sfx")
+	Game.settings["engine"] = 0.9
+	Game.settings_changed.emit()
+	check(player._on[0].bus == "Engine" and player._wind.bus == "Sfx", "loop buses")
+	check(rivals[0]._on[0].bus == "Engine", "rival engine bus")
+	Sfx.ambience("rain")
 	Sfx.music("menu")
 
 func _physics_process(dt: float) -> void:
@@ -67,8 +77,23 @@ func _physics_process(dt: float) -> void:
 		if not get_tree().paused:
 			s.step(c, dt)
 	cam.global_position = sims[0].pos - sims[0].forward() * 7.0 + Vector3(0, 2.5, 0)
+	# stage 2 events injected on top of the drive
+	var ev := int(round(t * 60))
+	if ev == 560:
+		sims[0].ev_nitro_up = 2
+	if ev == 600:
+		sims[0].ev_nitro_up = 3
+	if ev == 640:
+		sims[0].ev_nitro_up = -1
+		sims[0].ev_bottle = true
+		sims[0].ev_trick = 1
+		sims[0].ev_knock = true
+		sims[1].ev_wreck = true
+	if ev == 720:
+		sims[0].ev_wreck = true
 	if not get_tree().paused:
 		player.sync(sims[0], dt)
+		player.sync(sims[0], dt)      # a repeated sync must not double the sounds
 		for i in 3:
 			rivals[i].sync(sims[i + 1], dt)
 	for p in player.get_children():
@@ -83,6 +108,24 @@ func _physics_process(dt: float) -> void:
 	if int(t * 60) % 60 == 0:
 		print("t=%4.1f kmh=%3.0f gear=%d rpm=%4.0f load=%.2f duck=%.2f" % [t, sims[0].kmh(), sims[0].gear,
 			player.engine_rpm, player.load_amount, Sfx._duck])
+	for p in Sfx._pool + Sfx._ui_pool:
+		if p.playing and p.stream != null:
+			var n: String = p.stream.resource_path.get_file().get_basename()
+			seen[n] = true
+	if ev == 721:
+		var count := 0
+		for p in Sfx._pool:
+			if p.playing and p.stream == Sfx._streams["wreck"]:
+				count += 1
+		check(count == 1, "wreck played %d times" % count)
+	if ev == 900:
+		check(Sfx._amb.playing, "rain not playing")
+		sims[3].out = true
+		sims[0].out = true
+	if ev == 1020:
+		check(player._all.all(func(p): return p.stream_paused), "eliminated car still audible")
+		sims[0].out = false
+		sims[3].out = false
 	if t > 10.0 and t < 10.1:
 		check(Sfx._duck < 0.75, "music not ducked under nitro")
 		check(not player._nitro.stream_paused, "nitro loop silent")
@@ -99,6 +142,7 @@ func _physics_process(dt: float) -> void:
 		check(not Sfx._pool[0].can_process(), "game sounds do not pause")
 		get_tree().paused = false
 		Sfx.music("")
+		Sfx.ambience("")
 	if t > 22.6:
 		_finish()
 
@@ -109,8 +153,9 @@ func _finish() -> void:
 	if wav != null:
 		wav.save_to_wav("/tmp/audio_capture.wav")
 	check(wav != null and wav.data.size() > 100000, "nothing was mixed")
-	for k in ["nitro", "shift", "hit"]:
+	for k in ["nitro", "shift", "hit", "nitro_perfect", "nitro_storm", "nitro_miss", "bottle", "trick", "knock", "wreck", "eliminated"]:
 		check(seen.has(k), "scenario never produced " + k)
+	check(not Sfx._amb.playing, "rain still playing after ambience(\"\")")
 	for m in Sfx._music:
 		check(not m.playing, "music still playing after music(\"\")")
 	# leaving the tree must stop everything, re-entering must restart it

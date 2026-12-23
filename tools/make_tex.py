@@ -235,14 +235,14 @@ def leaves():
             d.line((px, py, px + np.cos(a) * ln, py + np.sin(a) * ln * 0.8), fill=col, width=5 * S)
     # palm frond, 512x256: midrib left to right, drooping leaflets
     x0, y0 = 512 * S, 640 * S
-    for k in range(25):
-        t = k / 25.0
+    for k in range(21):
+        t = k / 21.0
         px = x0 + (14 + t * 470) * S
         ln = (132 * np.sin(np.pi * min(1.0, 0.12 + t * 0.86)) ** 0.6 + 14) * S
         for side in (-1, 1):
             a = side * (1.25 - 0.75 * t) + (r.random() - 0.5) * 0.15
             col = jitter((74, 128, 42) if side < 0 else (58, 108, 36), r, 0.18)
-            leaf(d, px + np.cos(a) * ln * 0.5, y0 + np.sin(a) * ln * 0.5, a, ln, 14 * S, col, jitter((128, 160, 66), r, 0.1))
+            leaf(d, px + np.cos(a) * ln * 0.5, y0 + np.sin(a) * ln * 0.5, a, ln, 12 * S, col, jitter((128, 160, 66), r, 0.1))
     d.line((x0 + 4 * S, y0, x0 + 500 * S, y0), fill=(146, 150, 74, 255), width=8 * S)
     # bark, opaque 512x256
     bx, by = 512 * S, 768 * S

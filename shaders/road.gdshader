@@ -7,6 +7,8 @@ uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float track_len = 3335.0;
 uniform float crosswalks[5];
+uniform float wetness = 0.0;
+uniform float night = 0.0;
 
 varying vec3 v_right;
 varying vec3 v_up;
@@ -26,6 +28,23 @@ float band(float d, float half_w, float fw) {
 
 float hash12(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+// Raindrop hits in a grid of cells: xy = surface slope of the spreading ring, z = the brief flash of the splash.
+vec3 ripple(vec2 p, float aa) {
+	vec2 cell = floor(p);
+	float clock = TIME * 1.7 + hash12(cell) * 7.0;
+	float t = fract(clock);
+	float h = hash12(cell + floor(clock) * 0.37);
+	if (h < 0.45) {
+		return vec3(0.0);
+	}
+	vec2 c = vec2(0.25 + 0.5 * hash12(cell + floor(clock) + 2.1), 0.25 + 0.5 * hash12(cell + floor(clock) + 5.3));
+	vec2 q = fract(p) - c;
+	float d = length(q);
+	float ring = (1.0 - smoothstep(0.0, 0.035 + aa, abs(d - t * 0.24))) * (1.0 - t);
+	float flash = (1.0 - smoothstep(0.015, 0.045 + aa, d)) * step(t, 0.18);
+	return vec3(q / max(d, 0.001) * ring * sign(d - t * 0.24), flash);
 }
 
 void fragment() {
@@ -51,9 +70,11 @@ void fragment() {
 	float groove = exp(-pow(abs(lat) - hw * 0.34, 2.0) * 1.3) + exp(-pow(abs(lat) - hw * 0.64, 2.0) * 1.3);
 	col *= 1.0 - 0.16 * groove;
 
-	float puddle = smoothstep(0.54, 0.70, n_big.r * 0.8 + n_mid.r * 0.25) * (1.0 - v_flags.g);
-	float rough = mix(0.46, 0.05, puddle);
+	float rain = wetness * (1.0 - v_flags.g);
+	float puddle = smoothstep(0.54 - 0.12 * rain, 0.70 - 0.10 * rain, n_big.r * 0.8 + n_mid.r * 0.25) * (1.0 - v_flags.g);
+	float rough = mix(mix(0.46, 0.17, rain), 0.05, puddle);
 	col *= 1.0 - 0.45 * puddle;
+	col *= 1.0 - 0.28 * rain;
 
 	// paint
 	float paint = 0.0;
@@ -101,6 +122,17 @@ void fragment() {
 	vec3 nm = texture(normal_tex, v_pos.xz / 2.6).rgb;
 	NORMAL_MAP = mix(nm, vec3(0.5, 0.5, 1.0), max(puddle * 0.93, paint * 0.5));
 	NORMAL_MAP_DEPTH = 0.75;
+	float splash = 0.0;
+	if (rain > 0.01) {
+		float near_f = 1.0 - smoothstep(7.0, 20.0, distance(INV_VIEW_MATRIX[3].xyz, v_pos));
+		if (near_f > 0.0) {
+			vec2 rc = v_pos.xz * 3.3;
+			float aa = min(fwidth(rc.x) + fwidth(rc.y), 0.08);
+			vec3 rp = ripple(rc, aa) + ripple(rc * 0.77 + 17.3, aa);
+			NORMAL_MAP.xy += rp.xy * 0.16 * near_f * (0.3 + 0.7 * puddle);
+			splash = rp.z * near_f;
+		}
+	}
 
 	// ---- fake lights
 	vec3 cam = INV_VIEW_MATRIX[3].xyz;
@@ -112,10 +144,10 @@ void fragment() {
 	r += rt * (n_mid.b - 0.5) * 0.02 * (1.0 - puddle) + up * (grain - 0.5) * 0.02 * (1.0 - puddle);
 	float ry = max(dot(r, up), 0.015);
 	float fres = 0.08 + 0.92 * pow(1.0 - clamp(dot(v, up), 0.0, 1.0), 4.0);
-	float wet = mix(0.28, 1.0, puddle);
+	float wet = mix(mix(0.28, 0.75, rain), 1.0, puddle);
 	vec3 emit = vec3(0.0);
 	if (v_flags.r > 0.01) {
-		float pool = lamp_pool(lat, s, hw) * v_flags.r;
+		float pool = lamp_pool(lat, s, hw) * v_flags.r * (1.0 + 0.35 * night);
 		emit += (col * 3.6 + vec3(0.006)) * LAMP_COL * pool * (1.0 - paint * 0.65);
 		float t = 8.0 / ry;
 		float hl = lat + dot(r, rt) * t;
@@ -128,7 +160,7 @@ void fragment() {
 			float dl = hl - side * (hw - 1.0);
 			streak += exp(-(dl * dl / 0.5 + ds * ds / 22.0));
 		}
-		emit += LAMP_COL * streak * wet * fres * 3.2 * v_flags.r * smoothstep(0.015, 0.06, ry);
+		emit += LAMP_COL * streak * wet * fres * 3.2 * (1.0 + 0.9 * rain) * v_flags.r * smoothstep(0.015, 0.06, ry);
 	}
 	if (v_flags.g > 0.01) {
 		float ds = mod(s, 6.0) - 3.0;
@@ -146,7 +178,11 @@ void fragment() {
 		vec3 bc = mix(vec3(0.15, 0.3, 1.0), vec3(0.8, 0.1, 0.8), 0.5 + 0.5 * sin(s * 0.02 + TIME * 0.6));
 		emit += bc * edge * edge * (0.05 + 0.25 * puddle * fres) * v_flags.b;
 	}
-	emit += (paint * white * 0.05 + kz * kcol * 0.06) * (1.0 - v_flags.g);
+	// markings stay legible in the dark and the wet
+	emit += (paint * white * 0.05 + kz * kcol * 0.06) * (1.0 - v_flags.g) * (1.0 + 0.9 * night + 0.5 * rain);
+	emit += mix(vec3(0.22, 0.25, 0.34), vec3(0.12, 0.17, 0.30), night) * splash;
+	// low sky sheen on the wet surface
+	emit += mix(vec3(0.040, 0.038, 0.055), vec3(0.020, 0.028, 0.058), night) * rain * fres * wet;
 	EMISSION = emit;
 	ALBEDO = out_col(ALBEDO);
 	EMISSION = out_col(EMISSION);

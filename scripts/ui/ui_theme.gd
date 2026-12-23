@@ -12,6 +12,10 @@ const TEXT := Color(0.97, 0.98, 1.0)
 const MUTED := Color(0.66, 0.71, 0.82)
 const DANGER := Color(0.93, 0.16, 0.13)
 const SKEW := 0.2   # horizontal shift per pixel of height
+# nitro levels and status colours
+const CYAN := Color(0.25, 0.88, 1.0)
+const VIOLET := Color(0.71, 0.48, 1.0)
+const GOOD := Color(0.36, 0.86, 0.45)
 
 static var _cache := {}
 static var _theme: Theme
@@ -203,3 +207,12 @@ static func time_text(t: float) -> String:
 		return "--:--.--"
 	var cs := int(round(t * 100.0))
 	return "%d:%02d.%02d" % [cs / 6000, (cs / 100) % 60, cs % 100]
+
+## Sounds that the audio module may not ship yet are skipped silently.
+static func sfx(name: String) -> void:
+	if Sfx.NAMES.has(name):
+		Sfx.play(name)
+
+## Uppercase with the Turkish dotted and dotless i.
+static func upper(s: String) -> String:
+	return s.replace("i", "İ").replace("ı", "I").to_upper()

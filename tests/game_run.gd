@@ -7,6 +7,7 @@ func shot(n: String) -> void:
 	print("shot ", n)
 func _ready() -> void:
 	Game.first_run = false
+	Game.race_opts = Game.RACE_DEFAULTS.duplicate()
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	while main.menu == null: await get_tree().process_frame
@@ -23,8 +24,8 @@ func _ready() -> void:
 	while r.state != "racing": await get_tree().physics_frame
 	var ai := AiDriver.new()
 	ai.setup(r.player, 1.03, 3)
-	r.drivers[3] = ai
-	var marks := [60.0, 500.0, 1000.0, 1500.0, 2060.0, 2450.0, 2900.0, 3300.0]
+	r.bot = ai
+	var marks := [100.0, 185.0, 700.0, 1215.0, 1262.0, 1440.0, 2100.0, 2700.0]
 	var nit := false
 	for m in marks:
 		while r.player.progress < m: await get_tree().physics_frame
@@ -39,5 +40,5 @@ func _ready() -> void:
 	while not r._emitted: await get_tree().process_frame
 	await get_tree().create_timer(2.0).timeout
 	await shot("results")
-	print("DONE time ", r._finish, " best ", r._best_lap)
+	print("DONE time ", r.core.finish, " best ", r.core.best_lap)
 	get_tree().quit()

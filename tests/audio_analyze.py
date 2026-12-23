@@ -10,7 +10,7 @@ from scipy.signal import lfilter
 
 SR = 44100
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "audio")
-LOOPS = ("eng_", "skid", "wind", "nitro.", "scrape", "turbo", "music_")
+LOOPS = ("eng_", "skid", "wind", "nitro.", "scrape", "turbo", "rain", "music_")
 
 
 def load(p):

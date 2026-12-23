@@ -234,6 +234,16 @@ func _barriers() -> void:
 							[Color(0.85, 0.08, 0.06) if k % 2 == 0 else Color(0.85, 0.85, 0.83)], Vector2(0.25, 0.5))
 						_extrude(a, b, side, [[0.085, 0.10], [0.095, 0.17]],
 							[Color(0.1, 0.75, 1.0) if side < 0.0 else Color(1.0, 0.45, 0.1)], Vector2(1.1, 0.5))
+						# dark plinth, cast-block joints and road studs
+						_extrude(a, b, side, [[0.075, -0.05], [0.105, 0.085]], [Color(0.13, 0.13, 0.15)], NO_LIT)
+						for i in 2:
+							var js := a + (i + 0.02) * st * 0.5
+							var jg: Geo = w.geo(w.chunk_of(js), "prop")
+							var jf := _basis(js, side)
+							jg.box(Transform3D(jf, w.edge_point(js, side, 0.165, 0.50)), Vector3(0.11, 0.92, 0.09), Color(0.17, 0.17, 0.19), NO_LIT)
+							if k % 3 != 1:
+								jg.box(Transform3D(jf, w.edge_point(js + 1.9, side, 0.14, 0.66)), Vector3(0.05, 0.10, 0.34),
+									Color(1.0, 0.62, 0.1) if side > 0.0 else Color(0.85, 0.92, 1.0), Vector2(1.5, 0.4))
 						if k % 3 == 1:
 							_ad_panel(a, st, side, 1 + (k / 3 + (3 if side > 0.0 else 0)) % 7)
 					else:
@@ -246,15 +256,7 @@ func _barriers() -> void:
 						var bs := _basis(s, side)
 						_box_at(w.geo(w.chunk_of(s), "prop"), bs, w.edge_point(s, side, 0.23), Vector3(0, 0.7, 0), Vector3(0.09, 0.6, 0.09), steel)
 				"hill":
-					var g: Geo = w.geo(w.chunk_of(a), "prop")
-					var m := 5
-					for i in m:
-						var s := a + (i + 0.5) * st / m
-						var bs := _basis(s, side)
-						var hh := rng.randf_range(0.95, 1.25)
-						var stone := Color(0.46, 0.41, 0.34).darkened(rng.randf_range(0.0, 0.35))
-						_box_at(g, bs, w.edge_point(s, side, 0.45), Vector3(0, hh * 0.5 - 0.2, 0), Vector3(0.6, hh + 0.4, st / m - 0.08), stone)
-					_extrude(a, b, side, [[0.14, 1.12], [0.14, 1.24], [0.76, 1.24]], [Color(0.55, 0.51, 0.45)], NO_LIT)
+					_stone_wall(a, b, side)
 				"coast":
 					_extrude(a, b, side, [[0.10, -0.05], [0.10, 0.5], [0.42, 0.5], [0.45, -0.3]], [Color(0.70, 0.66, 0.58), Color(0.80, 0.76, 0.68), concrete], NO_LIT)
 					_extrude(a, b, side, [[0.20, 1.0], [0.20, 1.08], [0.30, 1.08]], [Color(0.75, 0.78, 0.82)], Vector2(0, 0.3))
@@ -265,6 +267,35 @@ func _barriers() -> void:
 						_box_at(w.geo(w.chunk_of(s), "prop"), bs, w.edge_point(s, side, 0.26), Vector3(0, 0.75, 0), Vector3(0.08, 0.55, 0.08), dark)
 				"tunnel":
 					_extrude(a, b, side, [[0.06, -0.05], [0.12, 0.35], [0.34, 0.35]], [Color(0.75, 0.62, 0.12) if k % 2 == 0 else dark, concrete], Vector2(0.12, 0.6))
+
+## Dry-stone wall: two staggered courses of uneven blocks on a dark core, with a capstone.
+func _stone_wall(a: float, b: float, side: float) -> void:
+	_extrude(a, b, side, [[0.30, -0.2], [0.30, 1.05], [0.70, 1.05]], [Color(0.17, 0.15, 0.13)], NO_LIT)
+	var st := b - a
+	for row in 2:
+		var s := a
+		var shift := 0.0 if row == 0 else rng.randf_range(0.45, 0.8)
+		while s < b - 0.05:
+			var l := rng.randf_range(0.9, 1.9) if shift == 0.0 else shift
+			shift = 0.0
+			if b - s - l < 0.55:
+				l = b - s
+			var mid := s + l * 0.5
+			var bs := _basis(mid, side)
+			var tone := rng.randf_range(0.78, 1.12)
+			var warm := rng.randf_range(-0.04, 0.05)
+			var stone := Color((0.50 + warm) * tone, 0.45 * tone, (0.37 - warm) * tone)
+			var hh := 0.50 if row == 0 else rng.randf_range(0.42, 0.56)
+			var y := 0.21 if row == 0 else 0.51 + hh * 0.5
+			var deep := rng.randf_range(0.22, 0.34)
+			var turned := bs.rotated(Vector3.UP, rng.randf_range(-0.03, 0.03))
+			_box_at(w.geo(w.chunk_of(mid), "prop"), turned, w.edge_point(mid, side, 0.14 + deep * 0.5 + rng.randf_range(0.0, 0.06)),
+				Vector3(0, y, 0), Vector3(deep, hh - 0.05, l - 0.07), stone)
+			s += l
+	for i in 2:
+		var s0 := a + i * st * 0.5
+		_extrude(s0, s0 + st * 0.5 - 0.06, side, [[0.10, 1.04], [0.10, 1.20], [0.78, 1.20]],
+			[Color(0.66, 0.61, 0.52), Color(0.56, 0.52, 0.45)], NO_LIT)
 
 func _guard_rail(a: float, b: float, side: float, steel: Color) -> void:
 	_extrude(a, b, side, [[0.14, 0.45], [0.08, 0.58], [0.14, 0.68], [0.08, 0.80], [0.14, 0.92], [0.22, 0.92]], [steel, steel.darkened(0.15)], Vector2(0.02, 0.35))

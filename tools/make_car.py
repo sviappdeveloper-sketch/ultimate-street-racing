@@ -25,13 +25,15 @@ MATS = {  # name: (rgb, metallic, roughness, emissive)
     "carbon": ((0.025, 0.027, 0.03), 0.4, 0.38, None),
     "black": ((0.006, 0.006, 0.007), 0.0, 0.7, None),
     "chrome": ((0.75, 0.77, 0.8), 1.0, 0.18, None),
-    "rim": ((0.32, 0.33, 0.36), 0.95, 0.28, None),
+    "rim": ((0.62, 0.64, 0.69), 0.8, 0.28, None),
     "tyre": ((0.012, 0.012, 0.013), 0.0, 0.85, None),
     "caliper": ((0.9, 0.55, 0.02), 0.4, 0.3, None),
     "light_front": ((0.9, 0.95, 1.0), 0.0, 0.2, (0.85, 0.92, 1.0)),
     "light_rear": ((0.6, 0.01, 0.01), 0.0, 0.2, (1.0, 0.03, 0.02)),
     "light_brake": ((0.35, 0.01, 0.01), 0.0, 0.2, (0.45, 0.01, 0.01)),
     "interior": ((0.045, 0.043, 0.045), 0.0, 0.75, None),
+    "mesh": ((0.2, 0.21, 0.23), 0.7, 0.45, None),
+    "plate": ((0.72, 0.73, 0.70), 0.0, 0.5, None),
 }
 
 
@@ -250,9 +252,9 @@ def intake_depth(y):
     return 0.150 * front * smooth(-0.915, -0.885, y)
 
 
-def section(y, cab):
+def section(y, cab, noarch=False):
     g = {k: c(y) for k, c in C.items()}
-    za = arch_z(y)
+    za = -1.0 if noarch else arch_z(y)
     k = min(max((za - g["zs"]) / 0.05, 0.0), 1.0)
     zg = max(g["zg"], za + 0.052)
     zh = max(g["zh"], zg + 0.03)
@@ -303,12 +305,12 @@ def plan_bend(y, x, z=0.8):
 _cache = {}
 
 
-def B(y, u, cab=False):
+def B(y, u, cab=False, noarch=False):
     """surface point; u in [0,10]"""
-    key = (round(y, 5), cab)
+    key = (round(y, 5), cab, noarch)
     pts = _cache.get(key)
     if pts is None:
-        pts = _cache[key] = [np.array(p) for p in section(y, cab)]
+        pts = _cache[key] = [np.array(p) for p in section(y, cab, noarch)]
     for a, b in GROUPS:
         if u <= b + 1e-9:
             break
@@ -340,13 +342,23 @@ def seg_bounds(u):
     return GROUPS[-1]
 
 
-def BN(y, u, cab=False, seg=None):
+def BN(y, u, cab=False, seg=None, noarch=False):
+    if not noarch and not cab and 3.0 <= u <= 8.0 and arch_z(y) > C["zs"](y):
+        z = B(y, u)[2]
+        lo, hi = 3.0, 8.0
+        for _ in range(14):
+            mid = (lo + hi) / 2
+            if B(y, mid, False, True)[2] < z:
+                lo = mid
+            else:
+                hi = mid
+        return BN(y, (lo + hi) / 2, False, None, True)
     a, b = seg if seg else seg_bounds(u)
     e = 1e-3
     u0, u1 = max(a, u - e), min(b, u + e)
     y0, y1 = max(Y_TAIL, y - e), min(Y_NOSE, y + e)
-    du = B(y, u1, cab) - B(y, u0, cab)
-    dy = B(y1, u, cab) - B(y0, u, cab)
+    du = B(y, u1, cab, noarch) - B(y, u0, cab, noarch)
+    dy = B(y1, u, cab, noarch) - B(y0, u, cab, noarch)
     n = np.cross(dy, du)
     l = np.linalg.norm(n)
     if l < 1e-10:
@@ -421,7 +433,7 @@ def seam(m, mat, curve, width=0.006, offset=0.0022, steps=24, mirror=True):
 def stations(step):
     ys = list(np.arange(Y_TAIL, Y_NOSE - 1e-6, step)) + [Y_NOSE, CAB_R, CAB_F, -0.915, -0.885, -0.80, -0.10]
     for ya, hub, r in ((AXLE_F, R_F, ARCH_F), (AXLE_R, R_R, ARCH_R)):
-        for a in np.linspace(0, math.pi, 30 if step < 0.08 else 13):
+        for a in np.linspace(0, math.pi, 23 if step < 0.08 else 12):
             ys.append(ya + r * 0.9999 * math.cos(a))
     ys = sorted(float(v) for v in ys if Y_TAIL - 1e-6 <= v <= Y_NOSE + 1e-6)
     out = [ys[0]]
@@ -438,7 +450,7 @@ def stations(step):
 
 
 def body_shell(m, lod):
-    ys = stations(0.052 if lod == 0 else 0.15)
+    ys = stations(0.058 if lod == 0 else 0.155)
     div = [2, 1, 1, 4, 5, 4, 4] if lod == 0 else [1, 1, 1, 1, 2, 2, 1]
     for gi, (a, b) in enumerate(GROUPS):
         n = div[gi] * (b - a)
@@ -463,22 +475,146 @@ def body_shell(m, lod):
         else:
             patch(m, base, ys, us)
 
-    # ---- end caps: front mouth and rear fascia
-    for y, sgn in ((Y_NOSE, 1.0), (Y_TAIL, -1.0)):
-        us = []
-        for gi, (a, b) in enumerate(GROUPS):
-            us += list(np.linspace(a, b, div[gi] * (b - a) + 1))[(1 if gi else 0):]
-        outline = [B(y, u) for u in us]
-        cols = 14 if lod == 0 else 6
-        P = np.zeros((len(us), cols, 3))
-        for i, p in enumerate(outline):
-            for j in range(cols):
-                x = p[0] * j / (cols - 1)
-                P[i, j] = (x, plan_bend(y, x, p[2]), p[2])
-        N = grid_normals(P)
-        if np.sum(N[..., 1]) * sgn < 0:
-            N = -N
-        m.grid("black", P, N, True)
+    # ---- front mouth: a real cavity behind the splitter lip
+    us = []
+    for gi, (a, b) in enumerate(GROUPS):
+        us += list(np.linspace(a, b, div[gi] * (b - a) + 1))[(1 if gi else 0):]
+    outline = [B(Y_NOSE, u) for u in us]
+    cols = 18 if lod == 0 else 7
+    P = np.zeros((len(us), cols, 3))
+    for i, p in enumerate(outline):
+        for j in range(cols):
+            x = p[0] * (1 - (1 - j / (cols - 1)) ** 1.5)  # dense towards the edge
+            z = p[2]
+            d = MOUTH_DEPTH * smooth(0.0, 0.05, p[0] - x) * smooth(0.158, 0.185, z) * smooth(0.362, 0.335, z)
+            P[i, j] = (x, plan_bend(Y_NOSE, x, z) - d, z)
+    N = grid_normals(P)
+    if np.sum(N[..., 1]) < 0:
+        N = -N
+    m.grid("black", P, N, True)
+    rear_fascia(m, lod)
+
+
+MOUTH_DEPTH = 0.16
+
+
+def tail_y(x, z):
+    return plan_bend(Y_TAIL, x, z)
+
+
+_outline = []
+
+
+def tail_edge(z):
+    """half width of the tail at height z (where the side surface ends)"""
+    if not _outline:
+        pts = [B(Y_TAIL, u) for u in np.linspace(2.0, 7.0, 41)]
+        _outline.extend([np.array([p[2] for p in pts]), np.array([p[0] for p in pts])])
+    return float(np.interp(z, _outline[0], _outline[1]))
+
+
+def rpanel(m, mat, z0, z1, x0, x1, depth=0.0, nx=10, nz=2):
+    """piece of the tail surface; depth moves it forward (into the car); x0/x1 may depend on z"""
+    P = np.zeros((nz, nx, 3))
+    for i, z in enumerate(np.linspace(z0, z1, nz)):
+        a = x0(z) if callable(x0) else x0
+        b = x1(z) if callable(x1) else x1
+        for j, x in enumerate(np.linspace(a, b, nx)):
+            P[i, j] = (x, tail_y(x, z) + depth, z)
+    N = grid_normals(P)
+    if N[..., 1].sum() > 0:
+        N = -N
+    m.grid(mat, P, N, True)
+
+
+def rwall(m, mat, pts, d0, d1, inward):
+    """side wall of a recess: strip along (x, z) points from depth d0 to d1, facing `inward` (x, z)"""
+    P = np.array([[(x, tail_y(x, z) + d, z) for x, z in pts] for d in (d0, d1)])
+    n = np.array([inward[0], -0.25, inward[1]])
+    m.grid(mat, P, np.tile(n / np.linalg.norm(n), (2, len(pts), 1)), True)
+
+
+def recess(m, mat, back, z0, z1, x0, x1, depth, nx):
+    """rectangular pocket x0..x1 (x0 = 0: open across the centre line)"""
+    rpanel(m, back, z0, z1, x0, x1, depth, nx, 2)
+    xs = np.linspace(x0, x1, nx)
+    rwall(m, mat, [(x, z1) for x in xs], 0, depth, (0, -1))
+    rwall(m, mat, [(x, z0) for x in xs], 0, depth, (0, 1))
+    rwall(m, mat, [(x1, z0), (x1, z1)], 0, depth, (-1, 0))
+    if x0 > 0:
+        rwall(m, mat, [(x0, z0), (x0, z1)], 0, depth, (1, 0))
+
+
+# 5x7 stroke glyphs for the plate
+GLYPHS = {
+    "U": [[(0, 1), (0, .18), (.2, 0), (.8, 0), (1, .18), (1, 1)]],
+    "S": [[(1, .86), (.8, 1), (.2, 1), (0, .82), (0, .64), (.2, .5), (.8, .5), (1, .36), (1, .18), (.8, 0), (.2, 0), (0, .14)]],
+    "R": [[(0, 0), (0, 1), (.8, 1), (1, .82), (1, .66), (.8, .5), (0, .5)], [(.5, .5), (1, 0)]],
+    "3": [[(0, 1), (.8, 1), (1, .82), (1, .66), (.8, .5), (.3, .5)], [(.8, .5), (1, .34), (1, .18), (.8, 0), (0, 0)]],
+    "4": [[(.72, 0), (.72, 1), (0, .3), (1, .3)]],
+}
+
+
+def plate_text(m, text, z0, h, w, gap, space, depth, stroke=0.0108):
+    total = sum(space if c == " " else w + gap for c in text) - gap
+    x = -total / 2
+    for c in text:
+        if c == " ":
+            x += space
+            continue
+        for line in GLYPHS[c]:
+            pts = [np.array([x + u * w, z0 + v * h]) for u, v in line]
+            for a, b in zip(pts, pts[1:]):
+                t = (b - a) / np.linalg.norm(b - a)
+                side = np.array([-t[1], t[0]]) * stroke / 2
+                a2, b2 = a - t * stroke * 0.35, b + t * stroke * 0.35
+                q = [np.array([p[0], tail_y(p[0], p[1]) + depth, p[1]]) for p in (a2 - side, b2 - side, b2 + side, a2 + side)]
+                m.add("black", q, [np.array([0, -1.0, 0])] * 4, [(0, 1, 2), (0, 2, 3)])
+        x += w + gap
+
+
+def rear_fascia(m, lod):
+    hi = lod == 0
+    nx = 16 if hi else 6
+    edge = lambda z: tail_edge(min(z, 0.852))
+    rpanel(m, "black", 0.315, 0.362, 0.0, edge, 0.0, nx, 2)                       # floor lip
+    rpanel(m, "carbon", 0.362, 0.535, 0.0, edge, 0.0, nx, 5 if hi else 3)         # valance
+    # bumper band with the plate pocket and two outlet vents
+    Z0, Z1, P0, P1, V0, V1 = 0.535, 0.708, 0.562, 0.690, 0.555, 0.680
+    PX, VA, VB = 0.232, 0.49, 0.785
+    rpanel(m, "paint", Z0, V0, 0.0, edge, 0.0, nx, 2)
+    rpanel(m, "paint", V1, Z1, PX, edge, 0.0, nx, 2)
+    rpanel(m, "paint", P1, Z1, 0.0, PX, 0.0, 6, 2)
+    rpanel(m, "paint", V0, P0, 0.0, PX, 0.0, 6, 2)
+    rpanel(m, "paint", V0, V1, PX, VA, 0.0, 8 if hi else 4, 5 if hi else 3)
+    rpanel(m, "paint", V0, V1, VB, edge, 0.0, 4, 5 if hi else 3)
+    recess(m, "carbon", "black", P0, P1, 0.0, PX, 0.045, 7 if hi else 4)
+    recess(m, "carbon", "black", V0, V1, VA, VB, 0.075, 7 if hi else 3)
+    # plate
+    rpanel(m, "plate", 0.574, 0.678, 0.0, 0.205, 0.034, 6, 3)
+    if hi:
+        plate_text(m, "USR 34", 0.594, 0.065, 0.040, 0.016, 0.028, 0.0305)
+    # vent mesh: two slats and fine uprights set back in the pocket
+    for z in (0.586, 0.618, 0.650):
+        tube(m, "rim", [(x, tail_y(x, z) + 0.022, z) for x in np.linspace(VA + 0.01, VB - 0.01, 5 if hi else 3)], 0.0060, 4, True, 1.0, False)
+    if hi:
+        for x in np.linspace(VA + 0.035, VB - 0.035, 7):
+            tube(m, "mesh", [(x, tail_y(x, z) + 0.058, z) for z in (V0, V1)], 0.0045, 4, True, 1.0, False)
+    # light channel, sunk into the tail
+    L0, L1, LX = 0.727, 0.808, 0.795
+    rpanel(m, "paint", Z1, L0 - 0.010, 0.0, edge, 0.0, nx, 2)
+    rpanel(m, "carbon", L0 - 0.010, L0, 0.0, LX, 0.0, nx, 2)
+    rpanel(m, "carbon", L1, L1 + 0.011, 0.0, LX, 0.0, nx, 2)
+    rpanel(m, "paint", L0 - 0.010, L0, LX, edge, 0.0, 3, 2)
+    rpanel(m, "paint", L1, L1 + 0.011, LX, edge, 0.0, 3, 2)
+    rpanel(m, "paint", L0, L1, LX, edge, 0.0, 3, 4)
+    rpanel(m, "paint", L1 + 0.011, 0.857, 0.0, edge, 0.0, nx, 3)
+    recess(m, "black", "black", L0, L1, 0.0, LX, 0.062, 16 if hi else 6)
+    # surrounds of the vent pockets
+    for z in (V0, V1):
+        tube(m, "carbon", [(x, tail_y(x, z) - 0.002, z) for x in np.linspace(VA, VB, 5 if hi else 3)], 0.008, 4, True, 1.0, False)
+    for x in (VA, VB):
+        tube(m, "carbon", [(x, tail_y(x, z) - 0.002, z) for z in (V0, (V0 + V1) / 2, V1)], 0.008, 4, True, 1.0, False)
 
 
 # ---------------------------------------------------------------- greenhouse
@@ -567,6 +703,58 @@ def greenhouse(m, lod):
 
 
 # ---------------------------------------------------------------- details
+EXH_X, EXH_Z = 0.215, 0.452
+
+
+def front_mesh(m, hi):
+    """diamond lattice set inside the mouth"""
+    x0, x1, z0, z1 = 0.03, 0.70, 0.160, 0.355
+    step = 0.052 if hi else 0.13
+    slope = 0.75
+    for sgn in (1, -1):
+        c = x0 - (z1 - z0) / slope
+        while c < x1 + (z1 - z0) / slope:
+            # line x = c + sgn * (z - zmid) / slope, clipped to the box
+            zm = (z0 + z1) / 2
+            za = zm + (x0 - c) * slope * sgn
+            zb = zm + (x1 - c) * slope * sgn
+            lo, hi_z = max(z0, min(za, zb)), min(z1, max(za, zb))
+            c += step
+            if hi_z - lo < 0.02:
+                continue
+            path = []
+            for z in np.linspace(lo, hi_z, 3):
+                x = c - step + sgn * (z - zm) / slope
+                path.append((x, plan_bend(Y_NOSE, x, z) - 0.048, z))
+            tube(m, "mesh", path, 0.0050, 3, True, 1.0, False)
+
+
+def side_intake(m, hi):
+    """lip around the intake, mesh in the throat and two guide vanes"""
+    yf = lambda u: float(np.interp(u, [4.0, 4.6, 5.3, 6.0], [-0.64, -0.50, -0.30, -0.16]))
+    us = np.linspace(4.0, 6.0, 11 if hi else 5)
+    edge = [B(yf(u), u) + BN(yf(u), u) * 0.006 for u in us]
+    tube(m, "paint", edge, 0.017, 6 if hi else 4, True, 0.8, False)
+    bottom = [B(y, 4.0) + BN(y, 4.0) * 0.004 for y in np.linspace(-0.915, yf(4.0), 6)]
+    tube(m, "carbon", bottom, 0.014, 5 if hi else 4, True, 0.8, False)
+    rear = [B(-0.912, u) + BN(-0.912, u) * -0.001 for u in np.linspace(4.0, 6.0, 7 if hi else 4)]
+    tube(m, "paint", rear, 0.015, 6 if hi else 4, True, 0.8, False)
+    if not hi:
+        return
+    for k, mid in [(k, mid) for k in range(9) for mid in (4.55, 5.5)]:
+        y = -0.905 + 0.075 * k
+        half = 0.5 if mid < 5 else 0.43
+        for du in (1.0, -1.0):
+            a = (y, mid - half * du)
+            b = (y + 0.26, mid + half * du)
+            t = 1.0
+            # clip against the swept front edge
+            while t > 0.05 and a[0] + (b[0] - a[0]) * t > yf(a[1] + (b[1] - a[1]) * t) - 0.02:
+                t -= 0.05
+            if t > 0.15:
+                seam(m, "mesh", [a, (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)], 0.0095, 0.014, 6)
+
+
 def details(m, lod):
     hi = lod == 0
     k = 1.0 if hi else 0.5
@@ -601,8 +789,11 @@ def details(m, lod):
         seam(m, "black", [(-1.55, 8.05), (-2.0, 8.05), (-2.22, 8.05)], 0.007, 0.0025, 20)
         # flush door handle
         seam(m, "chrome", [(-0.30, 5.82), (-0.47, 5.84)], 0.018, 0.004, 8)
-    # intake vane
-    seam(m, "paint", [(-0.40, 4.75), (-0.62, 4.95), (-0.90, 5.05)], 0.030, 0.045, n(14))
+    # intakes
+    side_intake(m, hi)
+    seam(m, "paint", [(-0.40, 4.75), (-0.62, 4.95), (-0.90, 5.05)], 0.034, 0.050, n(12))
+    seam(m, "carbon", [(-0.56, 5.45), (-0.72, 5.55), (-0.90, 5.62)], 0.022, 0.046, n(8))
+    front_mesh(m, hi)
 
     # wheel arch lips
     for ya, hub, r in ((AXLE_F, R_F, ARCH_F), (AXLE_R, R_R, ARCH_R)):
@@ -665,7 +856,6 @@ def details(m, lod):
     for a, b in zip(ys, ys[1:]):
         xa, xb = B(a, 3.0)[0], B(b, 3.0)[0]
         extrude(m, "carbon", [(xa - 0.09, a), (xa + 0.040, a), (xb + 0.040, b), (xb - 0.09, b)], 0.100, 0.138, True)
-    box(m, "carbon", (0.985, -0.86, 0.185), (0.02, 0.15, 0.10), True)
 
     # ---- mirrors
     tube(m, "carbon", [(0.74, 0.50, 0.79), (0.85, 0.45, 0.855), (0.93, 0.44, 0.87)], 0.017, 6, True, 0.55)
@@ -722,62 +912,68 @@ def details(m, lod):
         tube(m, "carbon", [P[j, 1] for j in range(len(xs_))], 0.007, 5, True)
 
     # ---- tail: ducktail lip, light bar, diffuser, exhausts
-    def tail_y(x, z):
-        return plan_bend(Y_TAIL, x, z)
     w = B(Y_TAIL, 8.0)[0]
-    zt = B(Y_TAIL, 8.0)[2]
-    tube(m, "paint", [(x, tail_y(x, 0.86) + 0.004, C["zk"](Y_TAIL) + 0.004 - 0.002) for x in np.linspace(0, w + 0.12, n(16))], 0.016, 8 if hi else 4, True, 0.8)
-    span = np.linspace(0, 0.845, n(22))
-    tube(m, "light_rear", [(x, tail_y(x, 0.765) - 0.020, 0.765) for x in span], 0.0135, 6 if hi else 4, True, 1.0)
-    for x0, x1, z in ((0.55, 0.84, 0.716), (0.64, 0.83, 0.668)):
-        tube(m, "light_brake", [(x, tail_y(x, z) - 0.016, z) for x in np.linspace(x0, x1, n(8))], 0.011, 6 if hi else 4, True)
-    tube(m, "light_brake", [(x, tail_y(x, 0.815) - 0.018, 0.815) for x in np.linspace(0, 0.13, 4)], 0.010, 6 if hi else 4, True)
-    # lower rear bumper shelf and grille bars
-    tube(m, "carbon", [(x, tail_y(x, 0.585) - 0.006, 0.585) for x in np.linspace(0, 0.87, n(16))], 0.032, 8 if hi else 4, True, 0.55)
-    if hi:
-        for z in (0.63, 0.66):
-            tube(m, "carbon", [(x, tail_y(x, z) - 0.004, z) for x in np.linspace(0, 0.50, 8)], 0.0065, 4, True)
+    tube(m, "paint", [(x, tail_y(x, 0.86) + 0.004, C["zk"](Y_TAIL) + 0.002) for x in np.linspace(0, w + 0.12, n(16))], 0.016, 8 if hi else 4, True, 0.8)
+    span = np.linspace(0, 0.778, n(22))
+    tube(m, "light_rear", [(x, tail_y(x, 0.778) + 0.026, 0.778) for x in span], 0.0125, 6 if hi else 4, True, 1.0)
+    for x0, x1, z in ((0.50, 0.778, 0.752), (0.60, 0.775, 0.734)):
+        tube(m, "light_brake", [(x, tail_y(x, z) + 0.022, z) for x in np.linspace(x0, x1, n(8))], 0.0075, 6 if hi else 4, True)
+    tube(m, "light_brake", [(x, tail_y(x, 0.830) - 0.004, 0.830) for x in np.linspace(0, 0.13, 4)], 0.009, 6 if hi else 4, True)
+    # crease between bumper band and valance
+    tube(m, "paint", [(x, tail_y(x, 0.538) - 0.002, 0.538) for x in np.linspace(0, 0.845, n(18))], 0.015, 6 if hi else 4, True, 0.8, False)
     # body-colour surround that frames the rear fascia
     frame = []
-    for u in np.linspace(3.0, 8.0, 21 if hi else 9):
+    for u in np.linspace(3.0, 8.0, 17 if hi else 9):
         p = B(Y_TAIL, u)
         frame.append(np.array([p[0] - 0.022, p[1], p[2]]))
     end = frame[-1]
     frame.append(np.array([end[0] - 0.09, tail_y(end[0] - 0.09, end[2]), end[2] + 0.004]))
     tube(m, "paint", frame, [float(v) for v in np.interp(np.linspace(0, 1, len(frame)), [0, 0.3, 0.7, 1.0], [0.042, 0.050, 0.040, 0.018])],
-         10 if hi else 5, True, 0.85)
-    # exhausts
+         8 if hi else 5, True, 0.85)
+    # exhausts: deep round tips standing proud of the valance
     sides = 18 if hi else 8
-    for x in (0.215,):
-        for sx in (1, -1):
-            c = np.array([sx * x, tail_y(x, 0.475), 0.475])
-            ang = np.linspace(0, 2 * math.pi, sides + 1)
-            prof = [(0.03, 0.088), (-0.028, 0.088), (-0.038, 0.080), (-0.028, 0.068), (0.0, 0.065)]
-            P = np.array([[c + np.array([r * 1.12 * math.cos(a), dy, r * 0.88 * math.sin(a)]) for a in ang] for dy, r in prof])
-            for i in range(len(prof) - 1):
-                Q = P[i:i + 2]
-                rad = norm((Q - c) * np.array([1.0, 0, 1.0]))
-                if i == 0:
-                    N = rad
-                elif i == 1:
-                    N = norm(rad + np.array([0, -1.0, 0]))
-                elif i == 2:
-                    N = norm(-rad + np.array([0, -1.0, 0]))
-                else:
-                    N = -rad
-                m.grid("chrome", Q, N, False)
-            V = [c + np.array([0, -0.006, 0])] + [P[-1][j] for j in range(sides)]
-            m.add("black", V, [np.array([0, -1.0, 0])] * len(V), [(0, 1 + j, 1 + (j + 1) % sides) for j in range(sides)])
-    # diffuser
-    for x in (0.0, 0.17, 0.36, 0.55):
-        for t in (-0.008, 0.008):
-            V = [np.array([x + t, y, z]) for y, z in [(-1.70, 0.20), (-2.09, 0.335), (-2.20, 0.205), (-1.98, 0.155)]]
-            for sx in ((1,) if x == 0 else (1, -1)):
-                m.add("carbon", [v * np.array([sx, 1, 1]) for v in V], [np.array([sx * (1.0 if t > 0 else -1.0), 0, 0])] * 4, [(0, 1, 2), (0, 2, 3)])
+    for sx in (1, -1):
+        c = np.array([sx * EXH_X, tail_y(EXH_X, EXH_Z), EXH_Z])
+        ang = np.linspace(0, 2 * math.pi, sides + 1)
+        ring = lambda dy, r: np.array([c + np.array([r * 1.10 * math.cos(a), dy, r * 0.90 * math.sin(a)]) for a in ang])
+        prof = [(0.035, 0.092), (-0.085, 0.086), (-0.098, 0.077), (-0.088, 0.067), (-0.040, 0.062), (0.012, 0.054)]
+        mats = ["chrome", "chrome", "chrome", "mesh", "black"]
+        rings = [ring(*q) for q in prof]
+        for i in range(len(prof) - 1):
+            rad = norm((rings[i] - c) * np.array([1.0, 0, 1.0]))
+            tilt = [0.0, -1.0, -1.0, 0.0, 0.0][i]
+            N = norm(rad * (1 if i < 2 else -1) + np.array([0, tilt, 0]))
+            m.grid(mats[i], np.stack([rings[i], rings[i + 1]]), np.stack([N, N]), False)
+        V = [c + np.array([0, 0.012, 0])] + [rings[-1][j] for j in range(sides)]
+        m.add("black", V, [np.array([0, -1.0, 0])] * len(V), [(0, 1 + j, 1 + (j + 1) % sides) for j in range(sides)])
+        # collar on the valance
+        tube(m, "black", list(ring(-0.004, 0.104)), 0.014, 5 if hi else 3, False, 1.0, False)
+    # diffuser: five thin vertical fins under the rising floor
+    fin = [(-1.70, 0.165), (-2.05, 0.318), (-2.165, 0.330), (-2.225, 0.215), (-2.04, 0.150)]
+    for x in (0.0, 0.215, 0.44):
         for sx in ((1,) if x == 0 else (1, -1)):
-            q = [(sx * (x - .008), -2.20, 0.205), (sx * (x + .008), -2.20, 0.205), (sx * (x + .008), -2.09, 0.335), (sx * (x - .008), -2.09, 0.335)]
-            m.flat("carbon", q, [(0, 1, 2), (0, 2, 3)])
-    extrude(m, "carbon", [(0.66, tail_y(0.66, 0.27) - 0.04), (0.80, tail_y(0.80, 0.27) - 0.02), (0.86, -1.80), (0.72, -1.80)], 0.20, 0.34, True)
+            for t in (-0.009, 0.009):
+                V = [np.array([sx * x + t, y, z]) for y, z in fin]
+                m.add("mesh", V, [np.array([1.0 if t > 0 else -1.0, 0, 0])] * len(V), [(0, i, i + 1) for i in range(1, len(V) - 1)])
+            cy, cz = sum(p[0] for p in fin) / 5, sum(p[1] for p in fin) / 5
+            for i in range(len(fin)):
+                (ya, za), (yb, zb) = fin[i], fin[(i + 1) % len(fin)]
+                nn = norm(np.array([0.0, (ya + yb) / 2 - cy, (za + zb) / 2 - cz]))
+                q = [np.array(v) for v in [(sx * x - .009, ya, za), (sx * x + .009, ya, za), (sx * x + .009, yb, zb), (sx * x - .009, yb, zb)]]
+                m.add("rim" if i == 2 else "mesh", q, [nn] * 4, [(0, 1, 2), (0, 2, 3)])
+    # frame across the fin roots and a lip above the diffuser
+    tube(m, "mesh", [(x, tail_y(x, 0.335) - 0.075, 0.332) for x in np.linspace(0, 0.66, n(9))], 0.014, 5 if hi else 3, True, 0.6, False)
+    tube(m, "carbon", [(x, tail_y(x, 0.385) - 0.010, 0.385) for x in np.linspace(0, 0.80, n(14))], 0.020, 6 if hi else 4, True, 0.6, False)
+    tube(m, "mesh", [(x, tail_y(x, 0.405) - 0.022, 0.405) for x in np.linspace(0, 0.76, n(14))], 0.0055, 4, True, 1.0, False)
+    # reflectors at the valance corners and a central rain lamp
+    tube(m, "light_brake", [(x, tail_y(x, 0.455) - 0.006, 0.455) for x in np.linspace(0.54, 0.77, n(6))], 0.010, 5 if hi else 3, True, 0.8)
+    box(m, "black", (0.0, tail_y(0, 0.462) - 0.012, 0.462), (0.082, 0.02, 0.088))
+    box(m, "light_brake", (0.0, tail_y(0, 0.462) - 0.026, 0.462), (0.050, 0.012, 0.056))
+    # corner strakes
+    for sx in (1, -1):
+        q = [np.array(v) for v in [(sx * 0.70, -1.80, 0.17), (sx * 0.71, -2.11, 0.215), (sx * 0.71, -2.07, 0.33), (sx * 0.70, -1.80, 0.20)]]
+        m.add("carbon", q, [np.array([sx * 1.0, 0, 0])] * 4, [(0, 1, 2), (0, 2, 3)])
+        m.add("carbon", q, [np.array([-sx * 1.0, 0, 0])] * 4, [(0, 1, 2), (0, 2, 3)])
 
     # wipers
     if hi:
@@ -823,7 +1019,7 @@ def wheel(lod, side, R, W):
     """side=+1 right. Local origin at hub centre; +x*side is outward."""
     m = Mesh()
     hi = lod == 0
-    seg = 40 if hi else 16
+    seg = 34 if hi else 15
     h = W / 2
     rr = R - 0.082  # rim radius
     # tyre: inner bead -> inner wall -> tread -> outer wall -> outer bead

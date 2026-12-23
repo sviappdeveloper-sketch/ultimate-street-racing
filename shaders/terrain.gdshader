@@ -2,6 +2,7 @@ shader_type spatial;
 #include "res://shaders/color.gdshaderinc"
 
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
+uniform float town_boost = 1.0;
 
 varying vec3 v_pos;
 varying vec4 v_col;
@@ -34,7 +35,7 @@ void fragment() {
 	float cluster = smoothstep(0.34, 0.60, n);
 	float on = step(h, 0.55 * UV.x * cluster);
 	vec3 lc = hash12(cell + 5.0) > 0.85 ? vec3(0.6, 0.75, 1.0) : vec3(1.0, 0.58, 0.22);
-	EMISSION = lc * on * dot_ * 3.5 * smoothstep(110.0, 220.0, dist);
+	EMISSION = lc * on * dot_ * 3.5 * town_boost * smoothstep(110.0, 220.0, dist);
 	ALBEDO = out_col(ALBEDO);
 	EMISSION = out_col(EMISSION);
 }

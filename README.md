@@ -2,6 +2,12 @@
 
 Godot 4.5.1 ile geliştirilen 3D mobil araba yarışı oyunu. Oyunun adı geçicidir. Şu an birinci aşama (sürüş) geliştiriliyor.
 
+## Çok oyunculu
+
+- **Aynı Wi-Fi:** oda kuran telefon sunucu olur (`scripts/net/game_server.gd`), 7 haneli kodla katılınır.
+- **İnternet:** ücretsiz Firebase Realtime Database telefonları buluşturur (`scripts/net/relay_host.gd`), yarışı oda sahibinin telefonu yönetir. Kurallar `firebase/database.rules.json`. `NetConfig.FIREBASE_DB` ve `FIREBASE_KEY` boşken bu seçenek görünmez.
+- İsteğe bağlı ayrı sunucu: `server/Dockerfile`.
+
 ## Açma ve çalıştırma
 
 1. Godot 4.5.1 sürümünü indirin ve açın.

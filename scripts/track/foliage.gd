@@ -124,7 +124,12 @@ static func make(type: String, variant: int, far: bool) -> Geo:
 				var c := Vector3(0.3, 6.2, 0)
 				if far:
 					_tube(g, [Vector3.ZERO, c - Vector3(0, 0.6, 0)], [0.3, 0.14], 3)
-					_cross(g, c, Vector2(3.0, 1.35), 3, PINE)
+					# one flat main mass plus offset clumps for a ragged umbrella outline
+					_cross(g, c, Vector2(2.6, 0.95), 2, PINE, 0.8)
+					for k in 4:
+						var a := TAU * k / 4.0 + 0.4
+						var o := Vector3(cos(a) * 1.9, rng.randf_range(-0.25, 0.55), sin(a) * 1.9)
+						_card(g, c + o, Vector3(-sin(a), 0, cos(a)) * 1.25, Vector3(0, 0.72, 0), PINE, c, rng.randf_range(0.7, 1.1), 0.3)
 					return g
 				_tube(g, [Vector3.ZERO, Vector3(-0.15, 2.6, 0.05), Vector3(0.15, 4.6, 0)], [0.34, 0.24, 0.17], 6)
 				for k in 4:
@@ -134,9 +139,9 @@ static func make(type: String, variant: int, far: bool) -> Geo:
 			else:                  # conical pine
 				if far:
 					_tube(g, [Vector3.ZERO, Vector3(0, 2.0, 0)], [0.24, 0.16], 3)
-					# stacked, narrowing tiers keep the cone silhouette
-					for k in 3:
-						_cross(g, Vector3(0, 3.0 + k * 2.1, 0), Vector2(2.1 - k * 0.6, 1.4), 2, PINE)
+					# the tapered spray gives a pointed conifer outline
+					_cross(g, Vector3(0, 5.2, 0), Vector2(2.3, 3.5), 3, CYPRESS, 0.85)
+					_cross(g, Vector3(0, 3.0, 0), Vector2(2.4, 1.2), 2, PINE, 0.7)
 					return g
 				_tube(g, [Vector3.ZERO, Vector3(0, 7.4, 0)], [0.27, 0.05], 6)
 				for k in 6:
@@ -153,35 +158,51 @@ static func make(type: String, variant: int, far: bool) -> Geo:
 		"palm":
 			var height := 6.6 + variant * 0.9
 			var lean := 0.7 if variant == 0 else -0.45
+			var at := func(u: float) -> Vector3: return Vector3(lean * u * u, height * u, 0)
 			var pts := []
 			var rad := []
 			var segs := 2 if far else 7
 			for i in segs + 1:
 				var u := float(i) / segs
-				pts.append(Vector3(lean * u * u, height * u, 0))
+				pts.append(at.call(u))
 				rad.append(lerpf(0.27, 0.16, u))
-			_tube(g, pts, rad, 3 if far else 6)
+			if far:
+				_tube(g, pts, rad, 3)
+			else:
+				# ringed trunk: every leaf scar flares out, then tucks in
+				for i in 12:
+					var u0 := i / 12.0
+					var u1 := (i + 1) / 12.0
+					_tube(g, [at.call(u0), at.call(u1)], [lerpf(0.23, 0.14, u0), lerpf(0.29, 0.18, u1)], 6, 0.85 + 0.3 * (i % 2))
 			var top: Vector3 = pts[segs]
-			var fronds := 6 if far else 12
+			var fronds := 7 if far else 19
 			for i in fronds:
-				var a := TAU * i / fronds + rng.randf() * 0.3
+				var a := i * 2.39996 + rng.randf() * 0.25
 				var d := Vector3(cos(a), 0, sin(a))
 				var side := Vector3(-d.z, 0, d.x)
-				var lift := rng.randf_range(-0.2, 0.5) + (0.7 if i % 3 == 0 else 0.0)
-				var path := [top, top + d * 1.2 + Vector3(0, 0.55 + lift * 0.6, 0), top + d * 2.35 + Vector3(0, 0.45 + lift, 0),
-					top + d * 3.2 + Vector3(0, -0.95 + lift, 0)]
-				if far:
-					path = [top, path[2], path[3]]
-				var shade := rng.randf_range(0.82, 1.12)
-				for k in path.size() - 1:
-					var t0 := float(k) / (path.size() - 1)
-					var t1 := float(k + 1) / (path.size() - 1)
-					var w := 0.85 if not far else 1.0
-					# V-shaped cross-section: two half strips
+				# three tiers: young fronds stand up, old ones hang
+				var tier := i % 3
+				var rise: float = [1.5, 0.75, 0.05][tier] + rng.randf_range(-0.2, 0.2)
+				var droop: float = [1.2, 1.9, 2.3][tier]
+				var reach: float = [2.5, 3.3, 3.0][tier] * rng.randf_range(0.9, 1.1)
+				var n := 2 if far else 5
+				var path := []
+				var wide := []
+				for k in n + 1:
+					var u := float(k) / n
+					path.append(top + d * reach * u + Vector3(0, rise * 2.0 * u * (1.0 - u * 0.5) - droop * u * u, 0))
+					wide.append((0.95 if not far else 1.15) * (0.45 + 0.75 * sin(PI * lerpf(0.08, 0.9, u))))
+				var shade: float = rng.randf_range(0.85, 1.15) * float([1.12, 1.0, 0.78][tier])
+				for k in n:
+					var t0 := float(k) / n
+					var t1 := float(k + 1) / n
+					# V-shaped cross-section: two half strips folding down from the midrib
 					for half: float in [-1.0, 1.0]:
-						var drop := Vector3(0, -0.34 - 0.1 * t1, 0)
-						var q := [path[k], path[k + 1], path[k + 1] + side * half * w + drop, path[k] + side * half * w + drop]
-						var nn := (Vector3.UP + d * 0.35 + side * half * 0.3).normalized()
+						var w0: float = wide[k]
+						var w1: float = wide[k + 1]
+						var q := [path[k], path[k + 1], path[k + 1] + side * half * w1 + Vector3(0, -0.5 * w1, 0),
+							path[k] + side * half * w0 + Vector3(0, -0.5 * w0, 0)]
+						var nn := (Vector3.UP + d * 0.35 + side * half * 0.45).normalized()
 						var vm := FROND.position.y + FROND.size.y * 0.5
 						var ve := vm + FROND.size.y * 0.5 * half
 						var u0 := FROND.position.x + FROND.size.x * t0
@@ -189,7 +210,12 @@ static func make(type: String, variant: int, far: bool) -> Geo:
 						_quad(g, q, [nn, nn, nn, nn], Color(shade, shade, shade), [Vector2(u0, vm), Vector2(u1, vm), Vector2(u1, ve), Vector2(u0, ve)], 0.0,
 							[t0, t1, t1, t0])
 			if not far:
-				_crown(g, rng, top + Vector3(0, 0.1, 0), Vector3(0.55, 0.5, 0.55), 5, 0.9, PINE)
+				_crown(g, rng, top + Vector3(0, 0.1, 0), Vector3(0.55, 0.5, 0.55), 6, 0.9, PINE)
+				# cluster of fruit under the crown
+				for i in 4:
+					var a := TAU * i / 4.0 + 0.7
+					var c := top + Vector3(cos(a) * 0.24, -0.3, sin(a) * 0.24)
+					_tube(g, [c - Vector3(0, 0.2, 0), c, c + Vector3(0, 0.18, 0)], [0.04, 0.18, 0.05], 5, 0.55)
 		"bush":
 			var c := Vector3(0, 0.5, 0)
 			_crown(g, rng, c, Vector3(1.05, 0.65, 1.05), 16, 1.05, BROAD, 0.3)

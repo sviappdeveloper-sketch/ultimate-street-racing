@@ -7,8 +7,13 @@ const TILT_FULL := deg_to_rad(26.0)
 const WHEEL_R := 132.0
 const PAD := 28.0
 const SLIDE_ROLES := ["left", "right", "gas", "brake", "nitro"]
+const SWIPE := 70.0
+const RING_T := 1.3          # seconds shown around the nitro button
+const TAP_TOP := 0.25        # touches above this share of the screen belong to the HUD
 
 var active := false
+## Easy scheme: the lane the player picked, -1 left, 0 middle, 1 right. Reset by set_active.
+var lane := 0
 ## Tests set this to replace the device sensor (screen coordinates, gravity points down).
 var sensor_override := Vector3.ZERO
 
@@ -21,6 +26,14 @@ var _neutral := 0.0
 var _need_cal := true
 var _zones := {}        # role -> Rect2
 var _nitro_charge := 1.0
+var _nitro_level := 0
+var _nitro_t := 0.0
+var _nitro_full := false
+var _nitro_locked := false
+var _taps := 0          # nitro presses the car has not seen yet
+var _nitro_out := false # what read() reported last
+var _swipes := {}       # finger index -> {from, done}
+var _hint_t := 0.0
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -35,12 +48,17 @@ func set_active(on: bool) -> void:
 	if on:
 		_need_cal = true  # neutral pose is taken when driving starts
 	active = on
+	lane = 0
+	_hint_t = 6.0
+	_taps = 0
 	if not on:
 		release_all()
 	queue_redraw()
 
 func release_all() -> void:
 	_fingers.clear()
+	_swipes.clear()
+	_taps = 0
 	_wheel = 0.0
 	_tilt = 0.0
 	queue_redraw()
@@ -53,6 +71,33 @@ func set_nitro_charge(v: float) -> void:
 	var q := snappedf(clampf(v, 0.0, 1.0), 0.02)
 	if not is_equal_approx(q, _nitro_charge):
 		_nitro_charge = q
+		queue_redraw()
+
+## Timing ring state, taken from the car every frame.
+func set_nitro_state(level: int, t: float, full: bool, locked: bool) -> void:
+	if level == _nitro_level and locked == _nitro_locked and (level == 0 or is_equal_approx(t, _nitro_t)):
+		return
+	_nitro_level = level
+	_nitro_t = t
+	_nitro_full = full
+	_nitro_locked = locked
+	queue_redraw()
+
+## "perfect", "storm" or "" - which second-tap window is open right now.
+static func nitro_window(level: int, t: float, full: bool, locked: bool) -> String:
+	if level <= 0 or locked:
+		return ""
+	if full and t <= CarSim.NITRO_STORM:
+		return "storm"
+	if t >= CarSim.NITRO_PERFECT.x and t <= CarSim.NITRO_PERFECT.y:
+		return "perfect"
+	return ""
+
+func shift_lane(dir: int) -> void:
+	var to := clampi(lane + dir, -1, 1)
+	if to != lane:
+		lane = to
+		Sfx.play("click", 0.5)
 		queue_redraw()
 
 func zone(role: String) -> Rect2:
@@ -68,25 +113,51 @@ func layout() -> void:
 	var left := m.x + PAD
 	var right := size.x - m.z - PAD
 	var bottom := size.y - m.w - PAD
+	var k := clampf(float(Game.settings.btn_scale), 0.8, 1.3)
+	var easy: bool = Game.settings.control == "easy"
+	var auto := bool(Game.settings.auto_gas)
 	_zones.clear()
-	var brake: Rect2
-	if Game.settings.auto_gas:
-		brake = Rect2(right - 190, bottom - 200, 190, 200)
+	if easy:
+		var d := 224.0 * k
+		_zones["nitro"] = Rect2(right - 30 - d, bottom - 6 - d, d, d)
+		_zones["brake"] = Rect2(left, bottom - 184 * k, 264 * k, 184 * k)
 	else:
-		_zones["gas"] = Rect2(right - 160, bottom - 232, 160, 232)
-		brake = Rect2(right - 160 - 14 - 176, bottom - 158, 176, 158)
-	_zones["brake"] = brake
-	var nc := Vector2(brake.get_center().x - (40.0 if Game.settings.auto_gas else 6.0), brake.position.y - 94)
-	_zones["nitro"] = Rect2(nc - Vector2(74, 74), Vector2(148, 148))
-	match Game.settings.control:
-		"wheel":
-			_zones["wheel"] = Rect2(left + 8, bottom - WHEEL_R * 2.0, WHEEL_R * 2.0, WHEEL_R * 2.0)
-		"tilt":
-			_zones["calib"] = Rect2(left, bottom - 96, 190, 96)
-		_:
-			_zones["left"] = Rect2(left, bottom - 176, 172, 176)
-			_zones["right"] = Rect2(left + 172 + 22, bottom - 176, 172, 176)
+		var brake: Rect2
+		if auto:
+			brake = Rect2(right - 190 * k, bottom - 200 * k, 190 * k, 200 * k)
+		else:
+			_zones["gas"] = Rect2(right - 160 * k, bottom - 232 * k, 160 * k, 232 * k)
+			brake = Rect2(right - 160 * k - 14 - 176 * k, bottom - 158 * k, 176 * k, 158 * k)
+		_zones["brake"] = brake
+		var d := 168.0 * k
+		# big buttons push nitro towards the middle, clear of the map and the standings
+		var inward := maxf(k - 1.0, 0.0) * (600.0 if auto else 330.0) + (36.0 if auto else 8.0)
+		var nc := Vector2(brake.get_center().x - inward, brake.position.y - 34 - d * 0.5)
+		_zones["nitro"] = Rect2(nc - Vector2(d, d) * 0.5, Vector2(d, d))
+		match Game.settings.control:
+			"wheel":
+				_zones["wheel"] = Rect2(left + 8, bottom - WHEEL_R * 2.0 * k, WHEEL_R * 2.0 * k, WHEEL_R * 2.0 * k)
+			"tilt":
+				_zones["calib"] = Rect2(left, bottom - 104 * k, 200 * k, 104 * k)
+			_:
+				_zones["left"] = Rect2(left, bottom - 176 * k, 172 * k, 176 * k)
+				_zones["right"] = Rect2(left + 172 * k + 22, bottom - 176 * k, 172 * k, 176 * k)
+	if bool(Game.settings.lefty):
+		var axis := left + right
+		for role in _zones:
+			var r: Rect2 = _zones[role]
+			r.position.x = axis - r.end.x
+			_zones[role] = r
+		# left stays left of right
+		if _zones.has("left"):
+			var t: Rect2 = _zones.left
+			_zones["left"] = _zones.right
+			_zones["right"] = t
+	modulate.a = clampf(float(Game.settings.hud_alpha), 0.4, 1.0)
 	queue_redraw()
+
+func _wheel_radius() -> float:
+	return WHEEL_R * clampf(float(Game.settings.btn_scale), 0.8, 1.3)
 
 func _hit(p: Vector2) -> String:
 	var found := ""
@@ -119,22 +190,41 @@ func handle_event(e: InputEvent) -> void:
 			elif role == "calib":
 				calibrate()
 				Sfx.play("click")
+			elif role == "nitro":
+				_taps = mini(_taps + 1, 2)
+			elif role == "" and Game.settings.control == "easy" and e.position.y > size.y * TAP_TOP:
+				_swipes[i] = {"from": e.position, "done": false}
 		else:
+			if _swipes.has(i):
+				var sw: Dictionary = _swipes[i]
+				if not sw.done and not e.canceled:
+					shift_lane(-1 if sw.from.x < size.x * 0.5 else 1)
+				_swipes.erase(i)
 			_fingers.erase(i)
 		queue_redraw()
 	elif e is InputEventScreenDrag:
 		var i: int = e.index
 		if not _fingers.has(i):
 			return
+		if _swipes.has(i):
+			var sw: Dictionary = _swipes[i]
+			var d: Vector2 = e.position - sw.from
+			if not sw.done and absf(d.x) >= SWIPE and absf(d.x) > absf(d.y):
+				sw.done = true
+				shift_lane(1 if d.x > 0.0 else -1)
+			return
 		var role: String = _fingers[i]
 		if role == "wheel":
-			_wheel = clampf(_wheel_base + (e.position.x - _wheel_x) / (WHEEL_R * 0.8), -1.0, 1.0)
+			var reach := _wheel_radius() * 0.8 / clampf(float(Game.settings.steer_sens), 0.5, 1.5)
+			_wheel = clampf(_wheel_base + (e.position.x - _wheel_x) / reach, -1.0, 1.0)
 			queue_redraw()
 		elif role == "" or role in SLIDE_ROLES:
 			# a thumb may roll from one button to its neighbour
 			var now := _hit(e.position)
 			if now != role and (now == "" or now in SLIDE_ROLES):
 				_fingers[i] = now
+				if now == "nitro":
+					_taps = mini(_taps + 1, 2)
 				queue_redraw()
 
 func _down(role: String) -> bool:
@@ -143,6 +233,9 @@ func _down(role: String) -> bool:
 func _process(dt: float) -> void:
 	if not active:
 		return
+	if _hint_t > 0.0 and is_visible_in_tree():
+		_hint_t -= dt
+		queue_redraw()
 	if _wheel != 0.0 and not _down("wheel"):
 		_wheel = move_toward(_wheel, 0.0, dt * (2.0 + absf(_wheel) * 8.0))
 		queue_redraw()
@@ -174,27 +267,50 @@ func read(inp: CarInput) -> void:
 	var gas := false
 	var brake := false
 	var nitro := false
+	var scheme: String = Game.settings.control
+	var easy := scheme == "easy"
 	if active:
-		match Game.settings.control:
+		var sens := clampf(float(Game.settings.steer_sens), 0.5, 1.5)
+		match scheme:
 			"wheel":
 				steer = _wheel
 			"tilt":
 				steer = _tilt
+			"easy":
+				pass  # the race steers towards `lane`
 			_:
-				steer = float(_down("right")) - float(_down("left"))
+				steer = (float(_down("right")) - float(_down("left"))) * minf(sens, 1.0)
 		gas = _down("gas")
 		brake = _down("brake")
-		nitro = _down("nitro")
-		var k := float(_key(KEY_RIGHT, KEY_D)) - float(_key(KEY_LEFT, KEY_A))
-		if k != 0.0:
-			steer = k
+		if not easy:
+			var k := float(_key(KEY_RIGHT, KEY_D)) - float(_key(KEY_LEFT, KEY_A))
+			if k != 0.0:
+				steer = k
 		gas = gas or _key(KEY_UP, KEY_W)
 		brake = brake or _key(KEY_DOWN, KEY_S) or Input.is_physical_key_pressed(KEY_SPACE)
-		nitro = nitro or Input.is_physical_key_pressed(KEY_SHIFT)
+		# the car reacts to presses: every tap must show up as its own off -> on edge
+		var held := _down("nitro") or Input.is_physical_key_pressed(KEY_SHIFT)
+		if _taps > 0:
+			nitro = not _nitro_out
+			if nitro:
+				_taps -= 1
+		else:
+			nitro = held and (_nitro_out or Input.is_physical_key_pressed(KEY_SHIFT))
+	_nitro_out = nitro
 	inp.steer = clampf(steer, -1.0, 1.0)
 	inp.brake = 1.0 if brake else 0.0
-	inp.throttle = 1.0 if gas or (active and bool(Game.settings.auto_gas) and not brake) else 0.0
+	var auto := easy or bool(Game.settings.auto_gas)
+	inp.throttle = 1.0 if gas or (active and auto and not brake) else 0.0
 	inp.nitro = nitro
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if not active or Game.settings.control != "easy" or not e.is_pressed() or e.is_echo():
+		return
+	match (e as InputEventKey).physical_keycode:
+		KEY_LEFT, KEY_A:
+			shift_lane(-1)
+		KEY_RIGHT, KEY_D:
+			shift_lane(1)
 
 func _key(a: Key, b: Key) -> bool:
 	return Input.is_physical_key_pressed(a) or Input.is_physical_key_pressed(b)
@@ -212,9 +328,14 @@ func _notification(what: int) -> void:
 # ---------------------------------------------------------------- drawing
 
 func _draw() -> void:
+	var easy: bool = Game.settings.control == "easy"
 	if _zones.has("gas"):
 		_pedal(_zones.gas, "GAZ", _down("gas") or (active and _key(KEY_UP, KEY_W)), true)
-	_pedal(_zones.brake, "FREN", _down("brake"), false)
+	if easy:
+		_drift_button(_zones.brake, _down("brake"))
+		_lane_marks()
+	else:
+		_pedal(_zones.brake, "FREN", _down("brake"), false)
 	_nitro(_zones.nitro, _down("nitro"))
 	if _zones.has("wheel"):
 		_draw_wheel((_zones.wheel as Rect2).get_center())
@@ -230,28 +351,88 @@ func _pedal(r: Rect2, title: String, down: bool, tall: bool) -> void:
 		UiTheme.ACCENT if down else Color(1, 1, 1, 0.45), 3.0)
 	var ink := UiTheme.INK if down else UiTheme.TEXT
 	var c := q.get_center()
+	var k := r.size.y / (232.0 if tall else 158.0)
+	if not tall and Game.settings.auto_gas:
+		k = r.size.y / 200.0
 	# tread
 	var n := 4 if tall else 2
 	for i in n:
-		var y := q.position.y + 26 + i * 24
-		UiTheme.slab(self, Rect2(c.x - 40, y, 84, 10), Color(ink, 0.3), 0.6)
-	UiTheme.text(self, Vector2(c.x, q.end.y - (26 if tall or title == "GAZ" else 46)), title, 46, ink, UiTheme.font(true, true), 1, not down)
+		var y := q.position.y + (26 + i * 24) * k
+		UiTheme.slab(self, Rect2(c.x - 40 * k, y, 84 * k, 10 * k), Color(ink, 0.3), 0.6)
+	UiTheme.text(self, Vector2(c.x, q.end.y - (26 if tall else 46) * k), title, int(46 * k), ink, UiTheme.font(true, true), 1, not down)
 	if title == "FREN":
-		UiTheme.text(self, Vector2(c.x - 4, q.end.y - 18), "DRIFT", 24, Color(ink, 0.8), UiTheme.font(false, true), 1, not down)
+		UiTheme.text(self, Vector2(c.x - 4, q.end.y - 18 * k), "DRIFT", int(24 * k), Color(ink, 0.8), UiTheme.font(false, true), 1, not down)
 
+func _drift_button(r: Rect2, down: bool) -> void:
+	var q := r.grow(-5.0) if down else r
+	UiTheme.slab(self, q, Color(UiTheme.ACCENT, 0.9) if down else Color(UiTheme.PANEL, 0.64), 0.14,
+		UiTheme.ACCENT if down else Color(1, 1, 1, 0.45), 3.0)
+	var ink := UiTheme.INK if down else UiTheme.TEXT
+	var c := q.get_center()
+	var k := r.size.y / 184.0
+	# two curved tyre marks
+	for o in [0.0, 30.0]:
+		draw_arc(c + Vector2(-52 + o, 4) * k, 62 * k, -PI * 0.55, -PI * 0.02, 20, Color(ink, 0.45), 11.0 * k, true)
+	UiTheme.text(self, Vector2(c.x - 4, q.end.y - 28 * k), "DRIFT", int(62 * k), ink, UiTheme.font(true, true), 1, not down)
+
+## Easy scheme: which of the three lanes is chosen, and a first-seconds hint.
+func _lane_marks() -> void:
+	var mid := size.x * 0.5
+	var y := size.y - UiTheme.safe_margins(self).w - 90.0
+	for i in 3:
+		var here := lane == i - 1
+		UiTheme.slab(self, Rect2(mid - 111 + i * 76, y - (4 if here else 0), 70, 24 if here else 16),
+			UiTheme.ACCENT if here else Color(1, 1, 1, 0.3), 0.5, Color(0, 0, 0, 0.5), 1.5)
+	if _hint_t <= 0.0:
+		return
+	var a := clampf(_hint_t, 0.0, 1.0)
+	for side in [-1.0, 1.0]:
+		var c := Vector2(mid + side * size.x * 0.27, size.y * 0.52)
+		UiTheme.slab(self, Rect2(c.x - 130, c.y - 60, 260, 120), Color(UiTheme.PANEL, 0.6 * a))
+		draw_polyline(PackedVector2Array([c + Vector2(side * 4 - 20 * side, -44), c + Vector2(side * 24, -22), c + Vector2(side * 4 - 20 * side, 0)]), Color(UiTheme.ACCENT, a), 10.0, true)
+		UiTheme.text(self, c + Vector2(0, 40), "DOKUN / KAYDIR", 28, Color(UiTheme.TEXT, a), UiTheme.font(true, true), 1)
+
+## Tap button with the second-tap timing ring around it.
 func _nitro(r: Rect2, down: bool) -> void:
 	var c := r.get_center()
+	var k := r.size.x / 168.0
 	var rad := r.size.x * 0.5 - (4.0 if down else 0.0)
-	draw_circle(c, rad, Color(UiTheme.ACCENT, 0.9) if down else Color(UiTheme.PANEL, 0.66))
-	draw_arc(c, rad - 7, 0, TAU, 64, Color(1, 1, 1, 0.18), 8.0, true)
+	var window := nitro_window(_nitro_level, _nitro_t, _nitro_full, _nitro_locked)
+	var hot: Color = [UiTheme.ACCENT, UiTheme.ACCENT, UiTheme.CYAN, UiTheme.VIOLET][_nitro_level]
+	var fill := Color(UiTheme.PANEL, 0.66)
+	if window != "":
+		fill = UiTheme.CYAN if window == "perfect" else UiTheme.VIOLET
+	elif down:
+		fill = Color(UiTheme.ACCENT, 0.9)
+	elif _nitro_level > 0:
+		fill = Color(hot.darkened(0.55), 0.85)
+	draw_circle(c, rad, fill)
+	var bright := window != "" or down
+	draw_arc(c, rad - 8 * k, 0, TAU, 64, Color(0, 0, 0, 0.25) if bright else Color(1, 1, 1, 0.18), 9.0 * k, true)
 	if _nitro_charge > 0.0:
-		draw_arc(c, rad - 7, -PI * 0.5, -PI * 0.5 + TAU * _nitro_charge, 64,
-			UiTheme.INK if down else UiTheme.ACCENT, 8.0, true)
-	var ink := UiTheme.INK if down else UiTheme.TEXT
+		draw_arc(c, rad - 8 * k, -PI * 0.5, -PI * 0.5 + TAU * _nitro_charge, 64,
+			UiTheme.INK if bright else hot, 9.0 * k, true)
+	var ink := UiTheme.INK if bright else UiTheme.TEXT
+	if not bright and _nitro_level == 0 and _nitro_charge < 0.1:
+		ink = UiTheme.MUTED
 	for i in 2:
-		var o := c + Vector2(-14 + i * 24, -24)
-		draw_colored_polygon(PackedVector2Array([o + Vector2(-8, -19), o + Vector2(12, 0), o + Vector2(-8, 19), o + Vector2(-1, 0)]), ink)
-	UiTheme.text(self, c + Vector2(0, 40), "NİTRO", 36, ink, UiTheme.font(true, true), 1, not down)
+		var o := c + Vector2(-14 + i * 24, -24) * k
+		draw_colored_polygon(PackedVector2Array([o + Vector2(-8, -19) * k, o + Vector2(12, 0) * k, o + Vector2(-8, 19) * k, o + Vector2(-1, 0) * k]), ink)
+	var word := "DOKUN!" if window != "" else "NİTRO"
+	UiTheme.text(self, c + Vector2(0, 42 * k), word, int(40 * k), ink, UiTheme.font(true, true), 1, not bright)
+	if _nitro_level > 0 and not _nitro_locked and _nitro_t < RING_T:
+		_timing_ring(c, r.size.x * 0.5 + 18.0)
+
+func _timing_ring(c: Vector2, rad: float) -> void:
+	var ang := func(t: float) -> float: return -PI * 0.5 + TAU * t / RING_T
+	draw_arc(c, rad, 0, TAU, 64, Color(UiTheme.INK, 0.9), 24.0, true)
+	if _nitro_full:
+		draw_arc(c, rad, ang.call(0.0), ang.call(CarSim.NITRO_STORM), 32, UiTheme.VIOLET, 18.0, true)
+	draw_arc(c, rad, ang.call(CarSim.NITRO_PERFECT.x), ang.call(CarSim.NITRO_PERFECT.y), 32, UiTheme.CYAN, 18.0, true)
+	draw_arc(c, rad, ang.call(0.0), ang.call(_nitro_t), 64, Color(1, 1, 1, 0.55), 5.0, true)
+	var dir := Vector2.from_angle(ang.call(_nitro_t))
+	draw_line(c + dir * (rad - 18), c + dir * (rad + 18), UiTheme.INK, 13.0, true)
+	draw_line(c + dir * (rad - 16), c + dir * (rad + 16), Color.WHITE, 7.0, true)
 
 func _arrow(r: Rect2, side: float, down: bool) -> void:
 	var q := r.grow(-5.0) if down else r
@@ -266,8 +447,11 @@ func _arrow(r: Rect2, side: float, down: bool) -> void:
 func _draw_wheel(c: Vector2) -> void:
 	var held := _down("wheel")
 	var rim := UiTheme.ACCENT if held else Color(1, 1, 1, 0.75)
+	var k := _wheel_radius() / WHEEL_R
+	draw_set_transform(c, 0.0, Vector2(k, k))
+	c = Vector2.ZERO
 	draw_circle(c, WHEEL_R, Color(UiTheme.PANEL, 0.34))
-	draw_set_transform(c, _wheel * deg_to_rad(110.0))
+	draw_set_transform((_zones.wheel as Rect2).get_center(), _wheel * deg_to_rad(110.0), Vector2(k, k))
 	draw_arc(Vector2.ZERO, WHEEL_R - 16, 0, TAU, 72, Color(UiTheme.INK, 0.85), 30.0, true)
 	draw_arc(Vector2.ZERO, WHEEL_R - 1, 0, TAU, 72, rim, 3.0, true)
 	draw_arc(Vector2.ZERO, WHEEL_R - 31, 0, TAU, 72, Color(rim, 0.6), 3.0, true)

@@ -450,15 +450,145 @@ def fx_lap():
     return peak(jingle(0.85, n, 0.0), -5)
 
 
+# ---------------------------------------------------------------- stage 2: nitro levels, events, rain
+def swept_noise(t, rng, f0, f1, secs):
+    """band noise whose centre glides from f0 to f1 (crossfaded fixed bands)"""
+    u = np.clip(t / secs, 0, 1)
+    cents = f0 * (f1 / f0) ** (np.arange(5) / 4.0)
+    x = np.zeros(len(t))
+    for k, c in enumerate(cents):
+        x += noise(t, rng, c * 0.7, min(c * 1.4, 18000)) * np.clip(1 - np.abs(u * 4 - k), 0, 1)
+    return x
+
+
+def fx_nitro_perfect():
+    t = tl(0.8)
+    rng = np.random.default_rng(60)
+    ding = bell(t, 88, 7.0) * 0.5 + bell(np.maximum(t - 0.07, 0), 95, 6.0) * 0.45 * (t >= 0.07)
+    rush = swept_noise(t, rng, 500, 6000, 0.35) * np.minimum(t / 0.08, 1) * np.exp(-np.maximum(t - 0.2, 0) * 6) * 0.28
+    thump = sweep(t, 170, 60, 14) * np.exp(-t * 9) * 0.7
+    return peak(fade(np.tanh(ding + rush + thump), 0.002, 0.12), -3)
+
+
+def fx_nitro_storm():
+    t = tl(1.5)
+    rng = np.random.default_rng(61)
+    boom = sweep(t, 190, 28, 6) * np.exp(-t * 2.6) * np.minimum(t / 0.004, 1) * 1.5
+    crack = noise(t, rng, 300, 9000) * np.exp(-t * 30) * 0.7
+    jet = swept_noise(t, rng, 250, 7000, 0.7) * np.minimum(t / 0.1, 1) * np.exp(-np.maximum(t - 0.55, 0) * 3.5) * 0.35
+    ph = np.cumsum(220 * 2 ** (np.clip(t / 0.6, 0, 1) * 2.4)) / SR
+    whine = (np.sin(2 * np.pi * ph) + 0.5 * np.sin(2 * np.pi * ph * 1.505)) * np.minimum(t / 0.15, 1) * np.exp(-np.maximum(t - 0.5, 0) * 4) * 0.3
+    zap = sum(bell(t, m, 3.5) for m in (76, 83, 88)) * 0.13
+    return peak(fade(np.tanh(1.3 * (boom + crack)) + jet + whine + zap, 0.001, 0.2), -1.5)
+
+
+def fx_nitro_miss():
+    t = tl(0.4)
+    rng = np.random.default_rng(62)
+    x = np.zeros(len(t))
+    for at, f in ((0.0, 196.0), (0.13, 147.0)):
+        tt = np.maximum(t - at, 0)
+        x += np.sign(np.sin(2 * np.pi * f * tt)) * np.exp(-tt * 18) * (t >= at) * np.minimum(tt / 0.003, 1) * 0.5
+    x = lp(x, 1500) + noise(t, rng, 2000, 6000) * np.exp(-t * 14) * 0.08
+    return peak(fade(x, 0.002, 0.05), -7)
+
+
+def fx_bottle():
+    t = tl(0.55)
+    rng = np.random.default_rng(63)
+    x = np.zeros(len(t))
+    for i, m in enumerate((81, 85, 88, 93)):
+        at = i * 0.045
+        x += bell(np.maximum(t - at, 0), m, 11.0) * (t >= at) * 0.4
+    x += noise(t, rng, 3000, 11000) * np.exp(-t * 9) * 0.12 * np.minimum(t / 0.02, 1)
+    return peak(fade(x, 0.002, 0.08), -5)
+
+
+def fx_trick():
+    t = tl(1.0)
+    rng = np.random.default_rng(64)
+    whoosh = swept_noise(t, rng, 3500, 300, 0.4) * np.sin(np.pi * np.clip(t / 0.4, 0, 1)) * 0.35
+    x = whoosh
+    for i, m in enumerate((72, 76, 79, 84)):
+        at = 0.18 + i * 0.06
+        x += bell(np.maximum(t - at, 0), m, 6.0) * (t >= at) * 0.3
+    return peak(fade(x, 0.005, 0.15), -4)
+
+
+def fx_wreck():
+    t = tl(1.7)
+    rng = np.random.default_rng(65)
+    x = 2.4 * sweep(t, 130, 32, 9) * np.exp(-t * 4.5)
+    x += noise(t, rng, 100, 7000) * np.exp(-t * 9)
+    x += modes(t, rng, [(211, 7, 0.5), (389, 8, 0.45), (641, 10, 0.4), (1013, 13, 0.3), (1777, 18, 0.2)])
+    # the body tumbling: repeated smaller impacts
+    for at, a in ((0.22, 0.8), (0.41, 0.6), (0.66, 0.45), (0.93, 0.3)):
+        tt = np.maximum(t - at, 0)
+        x += (t >= at) * a * (noise(t, rng, 200, 4000) * np.exp(-tt * 28) + 1.5 * sweep(tt, 120, 55, 20) * np.exp(-tt * 18))
+    x += noise(t, rng, 500, 3000) * np.exp(-t * 3) * 0.3 * (1 + 0.6 * noise(t, rng, 15, 60))
+    for _ in range(110):
+        at = 0.02 + rng.random() ** 1.5 * 1.2
+        tt = np.maximum(t - at, 0)
+        x += (t >= at) * np.sin(2 * np.pi * rng.uniform(2200, 9500) * tt) * np.exp(-tt * 110) * rng.uniform(0.04, 0.3) * max(0.0, 1 - at / 1.4)
+    return peak(fade(np.tanh(x * 0.8), 0.0008, 0.2), -1.5)
+
+
+def fx_knock():
+    t = tl(0.75)
+    rng = np.random.default_rng(66)
+    x = 2.0 * sweep(t, 210, 55, 16) * np.exp(-t * 10) + noise(t, rng, 300, 6000) * np.exp(-t * 35)
+    x += modes(t, rng, [(466, 9, 0.35), (699, 10, 0.3)])
+    # short rising two-note reward
+    for at, m in ((0.09, 76), (0.19, 83)):
+        x += bell(np.maximum(t - at, 0), m, 7.0) * (t >= at) * 0.55
+    return peak(fade(np.tanh(x * 0.8), 0.001, 0.12), -2)
+
+
+def fx_eliminated():
+    n = [(0.0, 64, 0.35, 0.8), (0.2, 63, 0.35, 0.8), (0.4, 58, 0.8, 0.9), (0.4, 46, 0.9, 0.8)]
+    return peak(jingle(1.4, n, 0.55), -4)
+
+
+def fx_join():
+    return peak(jingle(0.55, [(0.0, 74, 0.25, 0.8), (0.1, 81, 0.4, 0.9)], 0.0), -8)
+
+
+def fx_chat():
+    t = tl(0.2)
+    x = np.sin(2 * np.pi * np.cumsum(520 + 700 * np.clip(t / 0.06, 0, 1)) / SR) * np.exp(-t * 28) * np.minimum(t / 0.004, 1)
+    return peak(fade(x, 0.002, 0.03), -9)
+
+
+def loop_rain():
+    n = int(3.0 * SR)
+    rng = np.random.default_rng(67)
+    f = freqs(n)
+    hiss = cnoise(n, rng, 900, 7000) * (1 + 0.12 * plfo(n, rng, 7))
+    body = cnoise(n, rng, 150, 900)
+    drops = np.zeros(n)
+    ln = int(0.012 * SR)
+    tt = np.arange(ln) / SR
+    for _ in range(1100):
+        i = rng.integers(0, n)
+        fr = rng.uniform(1500, 6500)
+        drops[(i + np.arange(ln)) % n] += np.sin(2 * np.pi * fr * tt) * np.exp(-tt * 500) * rng.random() ** 3
+    x = 0.55 * hiss + 0.4 * body + drops * 1.8
+    x = cfilt(x, h_lp(f, 9000) * h_hp(f, 120))
+    return level(x, -21)
+
+
 def make_fx():
     for name, fn in [("skid", loop_skid), ("wind", loop_wind), ("nitro", loop_nitro), ("scrape", loop_scrape),
-                     ("turbo", loop_turbo)]:
+                     ("turbo", loop_turbo), ("rain", loop_rain)]:
         save(name, fn())
     shots = {
         "click": fx_click(), "count": peak(beep(660, 0.36, 0.14), -6), "go": peak(beep(1320, 0.8, 0.4), -4),
         "shift": fx_shift(), "blowoff": fx_blowoff(), "crackle": fx_crackle(), "nitro_start": fx_nitro_start(),
         "hit_small": fx_hit(False), "hit_big": fx_hit(True), "land": fx_land(), "win": fx_win(),
         "lose": fx_lose(), "lap": fx_lap(),
+        "nitro_perfect": fx_nitro_perfect(), "nitro_storm": fx_nitro_storm(), "nitro_miss": fx_nitro_miss(),
+        "bottle": fx_bottle(), "trick": fx_trick(), "wreck": fx_wreck(), "knock": fx_knock(),
+        "eliminated": fx_eliminated(), "join": fx_join(), "chat": fx_chat(),
     }
     for k, v in shots.items():
         v = v - np.mean(v)

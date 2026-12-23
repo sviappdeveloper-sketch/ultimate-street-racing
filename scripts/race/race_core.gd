@@ -20,17 +20,19 @@ var lap_start := PackedFloat32Array()
 var laps_done := PackedInt32Array()
 var out_time := PackedFloat32Array()   # elimination time, -1 = still in
 var crossings: Array = []              # this tick: [car index, laps completed]
+const SAFE_START := 9.0      # no knockdowns while the grid is still packed
+var knock := true
 var knocked_out := -1                  # this tick: index of an eliminated car
 
 func setup(t: TrackData, count: int, opts: Dictionary, stats: Array) -> void:
 	track = t
 	laps = clampi(opts.get("laps", t.laps), 1, 5)
 	mode = opts.get("mode", "klasik")
+	knock = opts.get("knock", true)
 	for i in count:
 		var c := CarSim.new()
 		c.setup(stats[i], t)
 		c.grip_mul = 0.72 if opts.get("weather", "acik") == "yagmur" else 1.0
-		c.knock = opts.get("knock", true)
 		c.place(t.length - 9.0 - i * 8.0, -3.2 if i % 2 == 0 else 3.2)
 		cars.append(c)
 		inputs.append(CarInput.new())
@@ -50,6 +52,7 @@ func step() -> void:
 	knocked_out = -1
 	for c in cars:
 		c.draft = false
+		c.knock = knock and time > SAFE_START
 		if c.vel.length() > 35.0:
 			for o in cars:
 				var g := o.progress - c.progress

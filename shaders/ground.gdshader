@@ -3,6 +3,8 @@ shader_type spatial;
 #include "res://shaders/lamps.gdshaderinc"
 
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform float wetness = 0.0;
+uniform float lamp_boost = 1.0;
 
 varying vec3 v_pos;
 varying vec4 v_col;
@@ -25,8 +27,9 @@ void fragment() {
 	float grout = max(smoothstep(0.47 - f.x, 0.47 + f.x, g.x), smoothstep(0.47 - f.y, 0.47 + f.y, g.y));
 	col *= 1.0 - grout * 0.45 * paving * clamp(1.0 - max(f.x, f.y) * 2.0, 0.0, 1.0);
 	ALBEDO = col;
-	ROUGHNESS = mix(0.9, 0.5, paving);
-	float pool = lamp_pool(UV.x, UV.y, UV2.x) * UV2.y;
+	ROUGHNESS = mix(mix(0.9, 0.5, paving), mix(0.55, 0.12, paving), wetness);
+	ALBEDO *= 1.0 - 0.25 * wetness;
+	float pool = lamp_pool(UV.x, UV.y, UV2.x) * UV2.y * lamp_boost;
 	EMISSION = col * LAMP_COL * pool * 3.2;
 	ALBEDO = out_col(ALBEDO);
 	EMISSION = out_col(EMISSION);

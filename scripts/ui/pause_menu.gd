@@ -10,10 +10,19 @@ var _root: Control
 var _settings: SettingsPanel
 var _column: Control
 var _shown_at := 0
+var _is_net := false
+var _title := "DURAKLATILDI"
 
 func _init() -> void:
 	layer = 5
 	process_mode = Node.PROCESS_MODE_ALWAYS
+
+## Online the race goes on behind the menu and cannot be restarted.
+func setup(is_net: bool) -> void:
+	_is_net = is_net
+	_title = "MENÜ" if is_net else "DURAKLATILDI"
+	if _column:
+		_fill()
 
 func _ready() -> void:
 	var dim := ColorRect.new()
@@ -34,14 +43,28 @@ func _ready() -> void:
 	_root.add_child(_column)
 	UiTheme.place(_column, Vector2(0, 0.5), Vector2(90, -300), Vector2(520, 600))
 	_column.draw.connect(func() -> void:
-		UiTheme.text(_column, Vector2(0, 96), "DURAKLATILDI", 92, UiTheme.TEXT, UiTheme.font(true, true))
-		UiTheme.slab(_column, Rect2(2, 116, 300, 10), UiTheme.ACCENT, 0.8))
+		UiTheme.text(_column, Vector2(0, 96), _title, 92, UiTheme.TEXT, UiTheme.font(true, true))
+		UiTheme.slab(_column, Rect2(2, 116, 300, 10), UiTheme.ACCENT, 0.8)
+		if _is_net:
+			UiTheme.text(_column, Vector2(-4, 151), "Yarış devam ediyor", 26, UiTheme.MUTED, UiTheme.font(false, true)))
+	_fill()
+	_appear()
+	visibility_changed.connect(func() -> void:
+		if visible:
+			_appear())
+
+func _fill() -> void:
+	for c in _column.get_children():
+		c.free()
 	var items := [
 		["DEVAM ET", func() -> void: resume.emit(), "Primary"],
 		["YENİDEN BAŞLAT", func() -> void: restart.emit(), "Ghost"],
 		["AYARLAR", _open_settings, "Ghost"],
 		["ANA MENÜ", func() -> void: quit.emit(), "Ghost"],
 	]
+	if _is_net:
+		items.remove_at(1)
+		items[2][0] = "YARIŞTAN AYRIL"
 	var y := 160.0
 	for i in items.size():
 		var h := 112.0 if i == 0 else 86.0
@@ -53,10 +76,7 @@ func _ready() -> void:
 		_column.add_child(b)
 		UiTheme.place(b, Vector2.ZERO, Vector2(0, y), Vector2(440, h))
 		y += h + 18.0
-	_appear()
-	visibility_changed.connect(func() -> void:
-		if visible:
-			_appear())
+	_column.queue_redraw()
 
 func _appear() -> void:
 	_shown_at = Time.get_ticks_msec()

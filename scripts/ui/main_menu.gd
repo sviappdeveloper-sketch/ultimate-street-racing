@@ -4,11 +4,14 @@ extends CanvasLayer
 
 signal play_pressed
 signal paint_changed
+signal multiplayer_pressed
 
 const TRACK := "bogaz"
 
 var _root: Control
 var _settings: SettingsPanel
+var _setup: RaceSetup
+var _trk: Control
 var _choice: Control
 var _bars: Array[UiWidgets.StatBar] = []
 var _car_name: Label
@@ -48,11 +51,14 @@ func _ready() -> void:
 	# paint
 	var cap := UiTheme.label("RENK", 24, UiTheme.MUTED, false, true)
 	_root.add_child(cap)
-	UiTheme.place(cap, Vector2(0, 1), Vector2(48, -146), Vector2(200, 32))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 2)
+	UiTheme.place(cap, Vector2(0, 1), Vector2(48, -214), Vector2(200, 32))
+	# two rows leave room for the buttons on narrow screens
+	var row := GridContainer.new()
+	row.columns = 5
+	row.add_theme_constant_override("h_separation", 6)
+	row.add_theme_constant_override("v_separation", 0)
 	_root.add_child(row)
-	UiTheme.place(row, Vector2(0, 1), Vector2(44, -108), Vector2(660, 76))
+	UiTheme.place(row, Vector2(0, 1), Vector2(44, -176), Vector2(360, 152))
 	var group := ButtonGroup.new()
 	for i in Game.PAINTS.size():
 		var sw := UiWidgets.Swatch.new(Game.PAINTS[i])
@@ -64,11 +70,16 @@ func _ready() -> void:
 
 	# track card and race button
 	var trk := Control.new()
+	_trk = trk
 	trk.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(trk)
 	UiTheme.place(trk, Vector2(1, 1), Vector2(-500, -320), Vector2(460, 140))
 	trk.draw.connect(_paint_track.bind(trk))
-	var go := UiTheme.button("YARIŞ", func() -> void: play_pressed.emit(), "Primary", Vector2(436, 130))
+	var multi := UiTheme.button("ÇOK OYUNCULU", func() -> void: multiplayer_pressed.emit(), "Ghost", Vector2(340, 130))
+	multi.add_theme_font_size_override("font_size", 42)
+	_root.add_child(multi)
+	UiTheme.place(multi, Vector2(1, 1), Vector2(-844, -162), Vector2(340, 130))
+	var go := UiTheme.button("YARIŞ", _open_setup, "Primary", Vector2(436, 130))
 	go.add_theme_font_size_override("font_size", 82)
 	_root.add_child(go)
 	UiTheme.place(go, Vector2(1, 1), Vector2(-488, -162), Vector2(436, 130))
@@ -106,8 +117,9 @@ func _paint_track(c: Control) -> void:
 	UiTheme.slab(c, Rect2(0, 0, 40, 140), UiTheme.ACCENT)
 	UiTheme.text(c, Vector2(52, 32), "PİST", 22, UiTheme.ACCENT, UiTheme.font(false, true))
 	UiTheme.text(c, Vector2(48, 77), str(def.title), 48, UiTheme.TEXT, UiTheme.font(true, true))
-	UiTheme.text(c, Vector2(42, 120), "%d TUR" % def.laps, 28, UiTheme.MUTED, UiTheme.font(false, true))
-	var best: float = Game.best.get(TRACK, -1.0)
+	var mode: String = Game.race_opts.mode
+	UiTheme.text(c, Vector2(42, 120), "ELEME" if mode == "eleme" else "%d TUR" % Game.race_opts.laps, 28, UiTheme.MUTED, UiTheme.font(false, true))
+	var best := RaceSetup.best_time(Game.race_opts)
 	UiTheme.text(c, Vector2(420, 120), "EN İYİ  " + (UiTheme.time_text(best) if best > 0.0 else "--:--.--"), 28,
 		UiTheme.TEXT, UiTheme.font(false, true, true), 2)
 	# outline of the circuit
@@ -156,6 +168,22 @@ func _close_settings() -> void:
 		_settings = null
 	_root.visible = true
 
+func _open_setup() -> void:
+	if _setup:
+		return
+	_setup = RaceSetup.new()
+	_root.visible = false
+	add_child(_setup)
+	_setup.closed.connect(_close_setup)
+	_setup.start.connect(func() -> void: play_pressed.emit())
+
+func _close_setup() -> void:
+	if _setup:
+		_setup.queue_free()
+		_setup = null
+	_root.visible = true
+	_trk.queue_redraw()
+
 func _show_choice() -> void:
 	_choice = ColorRect.new()
 	_choice.color = Color(0.012, 0.018, 0.042, 0.985)
@@ -172,9 +200,9 @@ func _show_choice() -> void:
 	box.add_child(head)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 36)
+	row.add_theme_constant_override("separation", 24)
 	box.add_child(row)
-	for d in [["tilt", "EĞEREK", "Telefonu direksiyon gibi çevir"], ["wheel", "DİREKSİYON", "Ekrandaki direksiyonu sürükle"], ["buttons", "BUTONLAR", "Sol ve sağ oklara dokun"]]:
+	for d in [["easy", "KOLAY SÜRÜŞ", "Araba gider, sen şerit seç"], ["tilt", "EĞEREK", "Telefonu direksiyon gibi çevir"], ["wheel", "DİREKSİYON", "Ekrandaki direksiyonu sürükle"], ["buttons", "BUTONLAR", "Sol ve sağ oklara dokun"]]:
 		var card := UiWidgets.ControlCard.new(d[0], d[1], d[2])
 		card.pressed.connect(_choose.bind(d[0]))
 		row.add_child(card)
@@ -194,7 +222,12 @@ func handle_back() -> bool:
 	if _settings:
 		_close_settings()
 		return true
-	return false
+	if _setup:
+		_close_setup()
+		return true
+	# the multiplayer screen handles its own back press
+	var mp := get_tree().get_first_node_in_group("ui_multiplayer") if is_inside_tree() else null
+	return mp != null and mp.visible
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:

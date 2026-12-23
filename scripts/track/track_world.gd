@@ -5,6 +5,8 @@ extends Node3D
 
 const Geo := preload("res://scripts/track/geo.gd")
 const Scenery := preload("res://scripts/track/scenery.gd")
+const Stunts := preload("res://scripts/track/stunts.gd")
+const Weather := preload("res://scripts/track/weather.gd")
 
 const CHUNK := 290.0
 const LAMP_STEP := 32.0          # must match shaders/lamps.gdshaderinc
@@ -17,6 +19,11 @@ var poly := PackedVector2Array()
 var mats := {}
 var env: Environment
 var sun: DirectionalLight3D
+var fill: DirectionalLight3D
+var stunts: Stunts
+var weather := "acik"
+var tod := "aksam"
+var _sky_fx: Weather
 var build_ms := 0
 
 var _hash := {}                  # Vector2i cell -> PackedInt32Array of sample ids
@@ -52,6 +59,13 @@ func build(t: TrackData) -> void:
 	_build_gantry()
 	_commit_chunks()
 	sc.commit_multi(_multi)
+	stunts = Stunts.new()
+	add_child(stunts)
+	stunts.build(self)
+	_sky_fx = Weather.new()
+	add_child(_sky_fx)
+	_sky_fx.setup(self)
+	_sky_fx.apply(weather, tod)
 	var q := get_node_or_null("/root/Quality")
 	if q:
 		if not q.changed.is_connected(_apply_quality):
@@ -63,12 +77,30 @@ func set_start_lights(n: int) -> void:
 	if _start_mat:
 		_start_mat.set_shader_parameter("state", clampi(n, 0, 4))
 
+## weather "acik" | "yagmur", tod "aksam" | "gece". Cheap: parameters only.
+func set_conditions(weather_: String, tod_: String) -> void:
+	weather = "yagmur" if weather_ == "yagmur" else "acik"
+	tod = "gece" if tod_ == "gece" else "aksam"
+	if is_instance_valid(_sky_fx):
+		_sky_fx.apply(weather, tod)
+
+## Animates the nitro canisters; call every frame with the race clock.
+func update_bottles(race_time: float, _player_progress := 0.0) -> void:
+	if is_instance_valid(stunts):
+		stunts.update(race_time)
+
+func hide_bottle(i: int, seconds: float) -> void:
+	if is_instance_valid(stunts):
+		stunts.hide_bottle(i, seconds)
+
 func _apply_quality() -> void:
 	var q := get_node_or_null("/root/Quality")
 	if q == null or env == null:
 		return
 	q.configure_environment(env)
 	q.configure_sun(sun)
+	if is_instance_valid(_sky_fx):
+		_sky_fx.apply(weather, tod)
 
 # ---------------------------------------------------------------- track queries
 
@@ -278,7 +310,7 @@ func _make_environment() -> void:
 	sun.shadow_blur = 1.2
 	sun.light_specular = 0.3
 	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
-	var fill := DirectionalLight3D.new()
+	fill = DirectionalLight3D.new()
 	add_child(fill)
 	fill.look_at_from_position(Vector3.ZERO, -Vector3(0.7, 0.55, 0.3).normalized(), Vector3.UP)
 	fill.light_color = Color(0.40, 0.52, 1.0)

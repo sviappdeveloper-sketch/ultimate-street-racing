@@ -14,6 +14,9 @@ var overlay: CanvasLayer
 var fade: ColorRect
 var _angle := 0.6
 var _spot: Transform3D
+var net: NetClient
+var _net_pause: Node
+var mp: Node            # MultiplayerScreen
 var _busy := false
 var _fps: Label
 var _fps_t := 0.0
@@ -54,6 +57,11 @@ func _ready() -> void:
 	add_child(world)
 	world.build(track)
 	l.queue_free()
+	net = NetClient.new()
+	add_child(net)
+	net.race_starting.connect(_start_net_race)
+	net.state_changed.connect(_on_net_state)
+	net.failed.connect(_on_net_failed)
 	open_menu()
 
 func _fade_out() -> void:
@@ -69,6 +77,7 @@ func open_menu() -> void:
 	# park the car on the coast road, turned slightly towards the camera
 	showroom = Node3D.new()
 	add_child(showroom)
+	world.set_conditions("acik", "aksam")
 	_spot = track.frame(track.length * 0.80, 0.0)
 	show_car = CarVisual.new()
 	showroom.add_child(show_car)
@@ -82,6 +91,8 @@ func open_menu() -> void:
 	menu = MainMenu.new()
 	add_child(menu)
 	menu.play_pressed.connect(start_race)
+	if menu.has_signal("multiplayer_pressed"):
+		menu.connect("multiplayer_pressed", open_multiplayer)
 	menu.paint_changed.connect(func(_a = null) -> void: show_car.set_paint(Game.paint_color()))
 	Sfx.music("menu")
 	_fade_in()
@@ -105,10 +116,11 @@ func start_race() -> void:
 	_busy = true
 	await _fade_out()
 	_clear()
+	world.set_conditions(Game.race_opts.weather, Game.race_opts.tod)
 	race = Race.new()
 	race.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(race)
-	race.setup(track, world, Game.paint_color(), Game.settings.player)
+	race.setup(track, world, Game.paint_color(), Game.settings.player, Game.race_opts)
 	race.pause_requested.connect(pause)
 	race.finished.connect(_on_finished)
 	Quality.adaptive = OS.has_feature("mobile")
@@ -116,8 +128,65 @@ func start_race() -> void:
 	_busy = false
 	_fade_in()
 
+func open_multiplayer() -> void:
+	if is_instance_valid(mp):
+		return
+	if is_instance_valid(menu):
+		menu.visible = false
+	mp = MultiplayerScreen.new()
+	add_child(mp)
+	mp.bind(net)
+	mp.closed.connect(func() -> void:
+		mp.queue_free()
+		mp = null
+		if is_instance_valid(menu):
+			menu.visible = true)
+
+func _start_net_race(msg: Dictionary) -> void:
+	if race != null and race.is_net and msg.get("resumed", false):
+		return       # still in the same race, the snapshots carry on
+	while _busy:
+		await get_tree().process_frame
+	_busy = true
+	await _fade_out()
+	_clear()
+	var o := NetConfig.clean_opts(msg.opts)
+	world.set_conditions(o.weather, o.tod)
+	net.in_race = true
+	race = Race.new()
+	add_child(race)
+	race.setup_net(track, world, net, msg)
+	race.pause_requested.connect(pause)
+	race.finished.connect(_on_finished)
+	Quality.adaptive = OS.has_feature("mobile")
+	Sfx.music("race")
+	_busy = false
+	_fade_in()
+
+func _on_net_state(_s: String) -> void:
+	pass
+
+func _on_net_failed(m: String) -> void:
+	# the lobby shows its own errors; during a race we fall back to the menu
+	if race != null and race.is_net and net.state == "idle":
+		await _back_to_lobby()
+		if is_instance_valid(mp) and mp.has_method("show_error"):
+			mp.show_error(m)
+
+func _back_to_lobby() -> void:
+	if _busy:
+		return
+	_busy = true
+	await _fade_out()
+	open_menu()
+	open_multiplayer()
+	_busy = false
+
 func pause() -> void:
-	if race == null or get_tree().paused or race.state == "finished":
+	if race == null or get_tree().paused or (race.state == "finished" and not race.is_net):
+		return
+	if race.is_net:
+		_net_menu()
 		return
 	get_tree().paused = true
 	var p := PauseMenu.new()
@@ -134,6 +203,21 @@ func pause() -> void:
 		p.queue_free()
 		_to_menu())
 
+## Online the race goes on while the menu is open.
+func _net_menu() -> void:
+	if is_instance_valid(_net_pause):
+		return
+	var p := PauseMenu.new()
+	_net_pause = p
+	if p.has_method("setup"):
+		p.call("setup", true)
+	race.add_child(p)
+	p.resume.connect(p.queue_free)
+	p.quit.connect(func() -> void:
+		p.queue_free()
+		net.leave()
+		_to_menu())
+
 func _to_menu() -> void:
 	if _busy:
 		return
@@ -146,21 +230,31 @@ func _on_finished(rows: Array, info: Dictionary) -> void:
 	var r := ResultsScreen.new()
 	race.add_child(r)
 	r.show_results(rows, info)
+	if info.get("is_net", false):
+		net.in_race = false
+		r.again.connect(_back_to_lobby)
+		r.menu.connect(func() -> void:
+			net.leave()
+			_to_menu())
+		return
 	r.again.connect(start_race)
 	r.menu.connect(_to_menu)
 
 func _clear() -> void:
-	for n in [race, menu, showroom]:
+	if net != null:
+		net.in_race = false
+	for n in [race, menu, showroom, mp]:
 		if is_instance_valid(n):
 			n.queue_free()
 	race = null
 	menu = null
 	showroom = null
+	mp = null
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		if OS.has_feature("mobile"):
+		if OS.has_feature("mobile") and race != null and not race.is_net:
 			pause()
-	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and race == null and is_instance_valid(menu):
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and race == null and is_instance_valid(menu) and mp == null:
 		if not menu.handle_back():
 			get_tree().quit()

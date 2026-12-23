@@ -70,7 +70,7 @@ func show_results(rows: Array, info: Dictionary) -> void:
 	back.add_theme_font_size_override("font_size", 40)
 	body.add_child(back)
 	UiTheme.place(back, Vector2.ZERO, Vector2(190, by), Vector2(320, 100))
-	var redo := UiTheme.button("TEKRAR YARIŞ", func() -> void: again.emit(), "Primary", Vector2(320, 100))
+	var redo := UiTheme.button("LOBİYE DÖN" if info.get("is_net", false) else "TEKRAR YARIŞ", func() -> void: again.emit(), "Primary", Vector2(320, 100))
 	redo.add_theme_font_size_override("font_size", 46)
 	body.add_child(redo)
 	UiTheme.place(redo, Vector2.ZERO, Vector2(570, by), Vector2(320, 100))
@@ -79,6 +79,9 @@ func _paint_banner(c: Control, place: int, info: Dictionary) -> void:
 	var f := UiTheme.font(true, true)
 	var won := place == 1
 	var title := "KAZANDIN!" if won else ("%d. OLDUN" % place if place > 0 else "YARIŞ BİTTİ")
+	if str(info.get("mode", "")) == "zaman":
+		won = info.get("new_record", false)
+		title = "YENİ REKOR!" if won else "SÜRE TAMAM"
 	var w := UiTheme.text_width(title, 104, f) + 130.0
 	var x := 540.0 - w * 0.5
 	UiTheme.slab(c, Rect2(x, 6, w, 120), UiTheme.ACCENT if won else UiTheme.PANEL)
@@ -88,7 +91,7 @@ func _paint_banner(c: Control, place: int, info: Dictionary) -> void:
 		UiTheme.slab(c, Rect2(x + w + 10 + i * 36, 6, 34, 120), col)
 	UiTheme.text(c, Vector2(540, 103), title, 104, UiTheme.INK if won else UiTheme.TEXT, f, 1, not won)
 	var sub := str(info.get("track", ""))
-	var record: bool = info.get("new_record", false)
+	var record: bool = info.get("new_record", false) and str(info.get("mode", "")) != "zaman"
 	if record:
 		var rf := UiTheme.text_width("YENİ REKOR", 30, f) + 50.0
 		var sw := UiTheme.text_width(sub, 32, UiTheme.font(false, true))
@@ -109,8 +112,15 @@ func _paint_row(c: Control, r: Dictionary) -> void:
 	UiTheme.slab(c, Rect2(136, 13, 24, 34), r.get("color", Color.WHITE), 0.3, Color(0, 0, 0, 0.7), 2.0)
 	UiTheme.text(c, Vector2(190, 43), str(r.get("name", "")), 38, ink, UiTheme.font(true, true), 0, sh)
 	var t: float = r.get("time", -1.0)
-	UiTheme.text(c, Vector2(800, 43), UiTheme.time_text(t) if t >= 0.0 else "BİTİREMEDİ", 38,
-		ink if t >= 0.0 else UiTheme.MUTED, num, 2, sh)
+	var result := UiTheme.time_text(t) if t >= 0.0 else "BİTİREMEDİ"
+	var bad := t < 0.0
+	if r.get("left", false):
+		result = "AYRILDI"
+		bad = true
+	elif r.get("out", false):
+		result = "ELENDİ"
+		bad = true
+	UiTheme.text(c, Vector2(800, 43), result, 38, (ink if mine else UiTheme.MUTED) if bad else ink, num, 2, sh)
 	var bl: float = r.get("best_lap", -1.0)
 	UiTheme.text(c, Vector2(1030, 43), UiTheme.time_text(bl) if bl > 0.0 else "--:--.--", 32,
 		ink if mine else UiTheme.MUTED, UiTheme.font(false, true, true), 2, sh)

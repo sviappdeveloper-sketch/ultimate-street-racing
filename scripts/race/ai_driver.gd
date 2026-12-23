@@ -15,17 +15,22 @@ var lane := 0.0          # easy driving: lateral wish in metres, replaces the ra
 var use_lane := false
 var _nitro := false
 var _perfect_at := 99.0
+var _drive_t := 0.0
+var _nitro_from := 0.0    # rivals do not all fire their nitro off the line
 
 func setup(s: CarSim, sk: float, rng_seed: int) -> void:
 	sim = s
 	skill = sk
 	_rng.seed = rng_seed
 	_bias = _rng.randf_range(-1.5, 1.5)
+	_nitro_from = _rng.randf_range(4.0, 13.0)
 
 func tick(cars: Array[CarSim], dt: float) -> CarInput:
 	var t := sim.track
 	var v := maxf(sim.vel.length(), 1.0)
 	_bias_t -= dt
+	if not sim.frozen:
+		_drive_t += dt
 	if use_lane:
 		_bias = lane
 	elif _bias_t <= 0.0:
@@ -72,7 +77,7 @@ func tick(cars: Array[CarSim], dt: float) -> CarInput:
 	# tap to start, sometimes a well-timed second tap
 	inp.nitro = false
 	if sim.nitro_level == 0:
-		if sim.nitro > 55.0 and tightest < 0.004 and v > 25.0:
+		if _drive_t > _nitro_from and sim.nitro > 55.0 and tightest < 0.004 and v > 25.0:
 			inp.nitro = not _nitro
 			_perfect_at = _rng.randf_range(0.7, 0.9) if _rng.randf() < perfect else 99.0
 	elif sim.nitro_t > _perfect_at and not sim.nitro_locked:

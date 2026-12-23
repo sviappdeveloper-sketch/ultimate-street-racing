@@ -11,6 +11,7 @@ func find(c: Variant) -> Node:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Game.first_run = false
+	Game.race_opts = Game.RACE_DEFAULTS.duplicate()
 	var races: int = Game.stats.races
 	var m: Node = load("res://scenes/main.tscn").instantiate()
 	add_child(m)
@@ -37,10 +38,10 @@ func _ready() -> void:
 	r = m.race
 	r._skip = true
 	while r.state != "racing": await frames(1)
-	var ai := AiDriver.new(); ai.setup(r.player, 0.80, 3); r.drivers[3] = ai   # slow player: must finish last
+	var ai := AiDriver.new(); ai.setup(r.player, 0.80, 3); r.bot = ai   # slow player: must finish last
 	while not r._emitted: await frames(1)
-	print("place ", r.race_position, " finish ", r._finish)
-	if r.race_position != 4 or r._finish.min() <= 0.0: return fail("result")
+	print("place ", r.race_position, " finish ", r.core.finish)
+	if r.race_position != 4 or r.core.finish[3] <= 0.0: return fail("result")
 	if Game.stats.races != races + 1: return fail("stats")
 	await frames(60)
 	var res: Node = null

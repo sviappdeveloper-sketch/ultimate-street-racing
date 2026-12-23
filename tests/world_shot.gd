@@ -6,6 +6,10 @@ func _ready() -> void:
 	var q := 1
 	var free := []
 	var car := true
+	var peeks := []
+	var weather := "acik"
+	var tod := "aksam"
+	var time := 0.6
 	var prefix := "world"
 	for a: String in OS.get_cmdline_user_args():
 		var kv := a.split("=")
@@ -16,8 +20,16 @@ func _ready() -> void:
 				q = int(kv[1])
 			"free":
 				free.append(Array(kv[1].split_floats(",")))
+			"peek":          # peek=s,lat: close look from 9 m back, a little to the side
+				peeks.append(Array(kv[1].split_floats(",")))
 			"nocar":
 				car = false
+			"w":
+				weather = kv[1]
+			"tod":
+				tod = kv[1]
+			"time":
+				time = float(kv[1])
 			"prefix":
 				prefix = kv[1]
 	var t := TrackData.create(TrackDefs.BOGAZ)
@@ -27,6 +39,8 @@ func _ready() -> void:
 	world.build(t)
 	print("build ms ", world.build_ms)
 	world.set_start_lights(2)
+	world.set_conditions(weather, tod)
+	world.update_bottles(time)
 	var cam := Camera3D.new()
 	cam.fov = 70
 	cam.far = 4000
@@ -39,6 +53,11 @@ func _ready() -> void:
 		views.append(["s%04d" % int(s), s])
 	for i in free.size():
 		views.append(["free%d" % i, free[i]])
+	for i in peeks.size():
+		var p: Array = peeks[i]
+		var eye := t.frame(p[0] - 9.0, -p[1] * 0.6).origin + Vector3(0, 2.4, 0)
+		var at := t.frame(p[0] + 2.0, p[1]).origin + Vector3(0, 0.9, 0)
+		views.append(["peek%d" % i, [eye.x, eye.y, eye.z, at.x, at.y, at.z]])
 	var tris := 0
 	for v: Array in views:
 		if v[1] is float:

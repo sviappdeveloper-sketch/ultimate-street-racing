@@ -2,7 +2,9 @@ class_name CarAudio
 extends Node3D
 ## Engine and car noises for one car. Call setup() once, then sync() every frame
 ## (or every physics tick). The player's car is non-positional; rivals are 3D.
-## For the player this node plays shift, hit, land and nitro sounds by itself.
+## For the player this node plays every car event sound by itself (shift, hit, land, nitro and its
+## levels, bottle, trick, wreck, knock, eliminated); rivals are heard for hits, landings, nitro and wrecks.
+## Engine loops and turbo noises are on the "Engine" bus, everything else on "Sfx".
 
 const DIR := "res://assets/audio/"
 const LOOP_RPM: Array[float] = [1000.0, 2500.0, 4500.0, 6500.0, 8500.0]
@@ -10,6 +12,8 @@ const IDLE_RPM := 1000.0
 const MAX_RPM := 8500.0
 const SILENT := 0.002
 const DOPPLER_C := 340.0
+const NITRO_VOL: Array[float] = [0.0, 0.7, 0.8, 0.95]
+const NITRO_PITCH: Array[float] = [1.0, 1.0, 1.13, 1.3]
 
 var is_player := false
 var engine_rpm := IDLE_RPM      # smoothed, for debugging or a tachometer
@@ -46,23 +50,26 @@ var _v_nitro := 0.0
 var _v_scrape := 0.0
 var _last_dist := -1.0
 var _doppler := 1.0
+var _cool := {}                 # event name -> seconds until it may sound again
+var _was_out := false
+var _fade := 1.0                # goes to 0 once the car is eliminated
 
 func setup(player: bool) -> void:
 	_clear()
 	is_player = player
 	if player:
 		for i in LOOP_RPM.size():
-			_on.append(_loop("eng_on_%d" % i))
-			_off.append(_loop("eng_off_%d" % i))
+			_on.append(_loop("eng_on_%d" % i, "Engine"))
+			_off.append(_loop("eng_off_%d" % i, "Engine"))
 			_layer_rpm.append(LOOP_RPM[i])
 		_wind = _loop("wind")
 		_skid = _loop("skid")
 		_nitro = _loop("nitro")
 		_scrape = _loop("scrape")
-		_turbo = _loop("turbo")
+		_turbo = _loop("turbo", "Engine")
 	else:
 		for i in [2, 3]:
-			_on.append(_loop("eng_on_%d" % i))
+			_on.append(_loop("eng_on_%d" % i, "Engine"))
 			_layer_rpm.append(LOOP_RPM[i])
 		_skid = _loop("skid")
 		_nitro = _loop("nitro")
@@ -71,7 +78,7 @@ func setup(player: bool) -> void:
 		p.max_polyphony = 3
 		add_child(p)
 		_shot = p
-		for n in ["hit_small", "hit_big", "land", "nitro_start"]:
+		for n in ["hit_small", "hit_big", "land", "nitro_start", "nitro_storm", "wreck"]:
 			_shot_streams[n] = load(DIR + n + ".wav")
 	_ready_done = true
 	if is_inside_tree():
@@ -84,7 +91,7 @@ func _place_3d(p: AudioStreamPlayer3D) -> void:
 	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 	p.max_db = 0.0
 
-func _loop(file: String) -> Node:
+func _loop(file: String, bus := "Sfx") -> Node:
 	var s: AudioStreamWAV = load(DIR + file + ".wav")   # shared by all cars
 	s.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	s.loop_begin = 0
@@ -92,13 +99,14 @@ func _loop(file: String) -> Node:
 	var p: Node
 	if is_player:
 		var flat := AudioStreamPlayer.new()
-		flat.bus = "Sfx"
+		flat.bus = bus
 		flat.stream = s
 		flat.volume_db = -80.0
 		p = flat
 	else:
 		var spatial := AudioStreamPlayer3D.new()
 		_place_3d(spatial)
+		spatial.bus = bus
 		spatial.stream = s
 		spatial.volume_db = -80.0
 		p = spatial
@@ -133,6 +141,9 @@ func _clear() -> void:
 	_all.clear()
 	_layer_rpm.clear()
 	_shot = null
+	_cool.clear()
+	_was_out = false
+	_fade = 1.0
 	_ready_done = false
 
 func _set_loop(p: Node, vol: float, pitch: float) -> void:
@@ -159,13 +170,56 @@ func sync(sim: CarSim, dt: float) -> void:
 	if not _ready_done or not is_inside_tree() or dt <= 0.0:
 		return
 	global_position = sim.pos
+	if sim.out:
+		_eliminated(dt)
+		return
+	_was_out = false
+	_fade = 1.0
 	var speed := sim.vel.length()
 	_events(sim, speed, dt)
 	_engine_state(sim, speed, dt)
 	_engine_mix(sim, dt)
 	_loops(sim, speed, dt)
 
+## One sound per event even if the same tick is synced twice.
+func _event(name: String, volume := 1.0, pitch := 1.0, again := 0.2) -> void:
+	if _cool.get(name, 0.0) > 0.0:
+		return
+	_cool[name] = again
+	_one_shot(name, volume, pitch)
+
+func _eliminated(dt: float) -> void:
+	if not _was_out:
+		_was_out = true
+		if is_player:
+			Sfx.play("eliminated", 0.9)
+			Sfx.set_duck(false)
+	_fade = move_toward(_fade, 0.0, dt * 1.6)
+	for p in _all:
+		if _fade <= 0.0:
+			_set_loop(p, 0.0, 1.0)
+		elif not p.stream_paused:
+			p.volume_db = minf(p.volume_db, linear_to_db(maxf(_fade * 0.5, 0.001)))
+
 func _events(sim: CarSim, speed: float, dt: float) -> void:
+	for k in _cool:
+		_cool[k] -= dt
+	if sim.ev_wreck:
+		_event("wreck", 1.0, randf_range(0.94, 1.06), 0.8)
+		_hit_cool = 0.3      # the crash sound covers the impact that caused it
+	if sim.ev_nitro_up == 3:
+		_event("nitro_storm", 1.0)
+	if is_player:
+		if sim.ev_nitro_up == 2:
+			_event("nitro_perfect", 0.9)
+		elif sim.ev_nitro_up == -1:
+			_event("nitro_miss", 0.7)
+		if sim.ev_bottle:
+			_event("bottle", 0.8, randf_range(0.97, 1.04), 0.08)
+		if sim.ev_trick != 0:
+			_event("trick", 0.85, 1.0 if sim.ev_trick == 1 else 1.12)
+		if sim.ev_knock:
+			_event("knock", 0.95)
 	_hit_cool -= dt
 	_pop_cool -= dt
 	_scrape_time -= dt
@@ -279,8 +333,9 @@ func _loops(sim: CarSim, speed: float, dt: float) -> void:
 		skid = clampf(speed / 30.0, 0.3, 1.0) * (0.65 if sim.drifting else 0.45)
 	_v_skid = move_toward(_v_skid, skid, dt * 6.0)
 	_set_loop(_skid, _v_skid, 0.9 + 0.2 * v)
-	_v_nitro = move_toward(_v_nitro, 0.75 if sim.nitro_on else 0.0, dt * 5.0)
-	_set_loop(_nitro, _v_nitro, 0.95 + 0.15 * v)
+	var level: int = clampi(sim.nitro_level, 0, 3)
+	_v_nitro = move_toward(_v_nitro, NITRO_VOL[level], dt * 5.0)
+	_set_loop(_nitro, _v_nitro, NITRO_PITCH[level] * (0.95 + 0.15 * v))
 	if not is_player:
 		return
 	Sfx.set_duck(sim.nitro_on)
