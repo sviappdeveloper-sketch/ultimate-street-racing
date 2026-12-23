@@ -7,17 +7,20 @@ const Land := preload("res://scripts/track/land.gd")
 const Horizon := preload("res://scripts/track/horizon.gd")
 
 const LIBS := {"n": "res://scripts/track/props_nature.gd", "u": "res://scripts/track/props_urban.gd"}
-const NEAR_CAP := 30000          # near triangles per chunk, beyond it the far versions are used
-const HARD_CAP := 50000
+const NEAR_CAP := 14000          # near triangles per chunk, beyond it the far versions are used
+const HARD_CAP := 36000
 
 var land: Land
 var th: Dictionary
 var _libs := {}
 var _tpl := {}                   # "lib:name:variant:far" -> [Geo, AABB] or null
 var _trees := {}                 # "type:variant:far:tone" -> Geo
+var _reach := {}                 # "type:variant" -> PackedVector2Array (height, radius)
 var _load := PackedInt32Array()  # triangles scattered per chunk
 var _cut := []                   # [inside-side, outside-side] rock face height per sample
 var _side_in := 1.0
+var _mid := {}                   # chunk -> triangles of small far props (capped)
+const MID_CAP := 7000
 var used := {}                   # prop names that really appeared (for the tests)
 
 func setup(world: Node3D, theme: Dictionary, l: Land) -> void:
@@ -331,7 +334,7 @@ func _barriers_generic() -> void:
 					else:
 						_extrude(a, b, side, [[0.21, 0.86], [0.22, 0.93], [0.40, 0.93]],
 							[Color(0.85, 0.08, 0.06) if k % 2 == 0 else Color(0.9, 0.9, 0.88)], Vector2(0.06, 0.5))
-					if kind == "kerb" and k % 5 == 2:
+					if kind == "kerb" and k % 5 == 2 and absf(t.curv[i]) < 1.0 / 110.0:
 						_ad_panel(a, st, side, 1 + (k / 5 + (3 if side > 0.0 else 0)) % 7)
 				"sea":
 					_extrude(a, b, side, [[0.10, -0.05], [0.10, 0.45], [0.42, 0.45], [0.45, -0.3]], [Color(0.74, 0.70, 0.62), Color(0.86, 0.82, 0.74), concrete], NO_LIT)
@@ -399,7 +402,7 @@ func _barriers_generic() -> void:
 					var mark := Color(0.9, 0.08, 0.06) if k % 2 == 0 else Color(0.92, 0.92, 0.9)
 					_extrude(a, b, side, [[0.52, 0.88], [0.56, 1.06], [0.70, 1.06]], [mark], Vector2(1.4 if kind == "circuit_led" else 0.08, 0.5), "prop", 8.0)
 					_box_at(g, _basis(a, side), w.edge_point(a, side, 0.75), Vector3(0, 0.4, 0), Vector3(0.14, 1.2, 0.14), dark)
-					if k % 7 == 3:
+					if k % 7 == 3 and absf(t.curv[i]) < 1.0 / 110.0:
 						_ad_panel(a, st, side, 1 + (k / 7) % 7)
 				"tunnel":
 					_extrude(a, b, side, [[0.06, -0.05], [0.12, 0.35], [0.34, 0.35]], [Color(0.75, 0.62, 0.12) if k % 2 == 0 else dark, concrete], Vector2(0.12, 0.6))
@@ -440,7 +443,7 @@ func _lamps_generic() -> void:
 		var kind: String = _zone(w.zone_of[_idx(s)]).lamp
 		if s > 6.0 and kind != "none" and kind != "pole":
 			var name_ := "lamp" if kind == "street" else kind
-			var off := 0.9 if kind != "flood" else 2.4
+			var off := 2.4 if kind == "flood" else (1.3 if kind == "lantern" else 0.9)
 			var p: Vector3 = w.edge_point(s, side, off, -0.1)
 			if kind != "flood" or (k % 4 < 2 and w.clear_of_road(p.x, p.z, 1.5)):
 				w.geo(w.chunk_of(s), "prop").add(tmpl[name_], Transform3D(_basis(s, side), p))
@@ -510,7 +513,7 @@ func _tunnel_at(s0: float, s1: float) -> void:
 			var lat := rng.randf_range(-20.0, 20.0)
 			var hh := 11.6 - maxf(absf(lat) - t.half_width(a), 0.0) * 0.3
 			var type := "cypress" if th.id in ["toros", "ege"] else ("pine" if th.id != "tokyo" else "plane")
-			_put_tree(type, _ring_point(a, lat, hh - 1.0), rng.randf_range(0.8, 1.2), ch, false, "t")
+			_put_tree(type, _ring_point(a, lat, hh - 1.0), rng.randf_range(0.8, 1.2), ch, false)
 	for end: Array in [[s0, 1.0], [s1, -1.0]]:
 		var s: float = end[0]
 		var dir: float = end[1]
@@ -656,12 +659,26 @@ func prop(lib: String, name_: String, variant: int, far: bool) -> Array:
 	if _libs.has(lib) and _libs[lib].names.has(name_):
 		var g: Variant = _libs[lib].s.call("make", name_, variant, far)
 		if g != null and not g.empty():
+			if name_ == "basalt_column":
+				g = _shade(g, 0.34)        # black rock, not concrete
 			var box := AABB(g.v[0], Vector3.ZERO)
 			for p: Vector3 in g.v:
 				box = box.expand(p)
 			out = [g, box]
 	_tpl[key] = out
 	return out
+
+## A darker copy of a library prop.
+func _shade(src: Geo, k: float) -> Geo:
+	var g := Geo.new()
+	g.v = src.v
+	g.n = src.n
+	g.uv = src.uv
+	g.uv2 = src.uv2
+	g.tg = src.tg
+	for c in src.c:
+		g.c.push_back(Color(c.r * k, c.g * k, c.b * k, c.a))
+	return g
 
 func _tri_count(g: Geo) -> int:
 	return g.v.size() / 3
@@ -727,10 +744,9 @@ func _tree(type: String, variant: int, far: bool, tone: int) -> Geo:
 		_trees[key] = g
 	return _trees[key]
 
-func _put_tree(type: String, pos: Vector3, scale: float, ch: int, far: bool, _lib: String) -> void:
-	var variant: int = rng.randi() % int(Foliage.VARIANTS[type])
-	if type == "pine" and (th.get("snow", 0.0) > 0.0 or th.id in ["japon_dag", "karadeniz"]):
-		variant = 1                        # conifers only
+func _put_tree(type: String, pos: Vector3, scale: float, ch: int, far: bool, variant := -1) -> void:
+	if variant < 0:
+		variant = _tree_variant(type)
 	var tone := rng.randi() % 4
 	var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * scale), pos)
 	if type == "bush":
@@ -740,6 +756,27 @@ func _put_tree(type: String, pos: Vector3, scale: float, ch: int, far: bool, _li
 	else:
 		_load[ch] += _add_to(ch, "foliage:lod0", _tree(type, variant, false, tone), xf)
 		_add_to(ch, "foliage:lod1", _tree(type, variant, true, tone), xf)
+
+func _tree_variant(type: String) -> int:
+	if type == "pine" and (th.get("snow", 0.0) > 0.0 or th.id in ["japon_dag", "karadeniz"]):
+		return 1                        # conifers only
+	return rng.randi() % int(Foliage.VARIANTS[type])
+
+## How far the parts of a tree that hang low enough to be hit reach out from the trunk.
+func _canopy(type: String, variant: int, scale: float) -> float:
+	var key := "%s:%d" % [type, variant]
+	if not _reach.has(key):
+		var out := PackedVector2Array()      # (height, radius) of every vertex
+		for far: bool in [false, true]:
+			for v: Vector3 in _tree(type, variant, far, 0).v:
+				out.append(Vector2(v.y, Vector2(v.x, v.z).length()))
+		_reach[key] = out
+	var best := 0.0
+	var top := 6.3 / scale
+	for q: Vector2 in _reach[key]:
+		if q.x < top and q.y > best:
+			best = q.y
+	return best * scale
 
 func _add_to(ch: int, kind: String, g: Geo, xf: Transform3D) -> int:
 	w.geo(ch, kind).add(g, xf)
@@ -798,13 +835,17 @@ func _layer(from: float, to: float, layer: Array) -> void:
 			s += every
 
 func _scatter_tree(type: String, s: float, side: float, d: float) -> void:
+	if type == "pine" and d < 6.0:
+		type = "cypress"
+	var variant := _tree_variant(type)
+	var scale := rng.randf_range(0.8, 1.3)
+	var rad := 0.5 if type == "bush" or type == "cypress" else 1.3
+	var out := 0.0 if type == "bush" else _canopy(type, variant, scale) + 0.25
+	d = maxf(d, out)
 	var p: Vector3 = w.edge_point(s, side, d)
 	if land.water(p.x, p.z):
 		return
-	var rad := 0.5 if type == "bush" or type == "cypress" else 1.3
-	if type == "pine" and d < 6.0:
-		type = "cypress"
-	if not w.clear_of_road(p.x, p.z, minf(d0_margin(type), maxf(d - 0.3, 1.6))) or not _footprint_free(Vector2(p.x, p.z), rad):
+	if not w.clear_of_road(p.x, p.z, maxf(out - 0.1, 1.6)) or not _footprint_free(Vector2(p.x, p.z), rad):
 		return
 	var y := _stand(s, side, d, p)
 	if is_nan(y):
@@ -814,10 +855,7 @@ func _scatter_tree(type: String, s: float, side: float, d: float) -> void:
 	if _load[ch] > HARD_CAP:
 		return
 	var far := d > 30.0 or _load[ch] > NEAR_CAP * 0.8
-	_put_tree(type, p, rng.randf_range(0.8, 1.3), ch, far, "t")
-
-func d0_margin(type: String) -> float:
-	return 2.0 if type == "bush" else (2.4 if type == "cypress" else (4.6 if type == "palm" else 3.4))
+	_put_tree(type, p, scale, ch, far, variant)
 
 func _scatter_prop(lib: String, name_: String, s: float, side: float, d: float, opts: Dictionary, every: float) -> void:
 	var info: Dictionary = _libs[lib].names[name_]
@@ -830,6 +868,9 @@ func _scatter_prop(lib: String, name_: String, s: float, side: float, d: float, 
 	var variant: int = rng.randi() % 3
 	var tp := prop(lib, name_, variant, far)
 	if tp.is_empty():
+		return
+	var small_far: bool = far and info.get("h", 0.0) < 12.0
+	if small_far and int(_mid.get(ch, 0)) > MID_CAP:
 		return
 	var box: AABB = tp[1]
 	var scale_r: Array = opts.get("scale", [0.9, 1.15])
@@ -879,6 +920,8 @@ func _scatter_prop(lib: String, name_: String, s: float, side: float, d: float, 
 		for k: float in [-1.0, 0.0, 1.0]:
 			_occupy(Vector2(p.x + off.x * k, p.z + off.z * k), occ_r)
 	var low: Array = [] if far else prop(lib, name_, variant, true)
+	if small_far:
+		_mid[ch] = int(_mid.get(ch, 0)) + _tri_count(tp[0])
 	_emit(tp[0], xf, ch, far, d, info.get("mat", "prop"), null if low.is_empty() or not info.get("far", true) else low[0])
 	used[name_] = true
 

@@ -130,4 +130,6 @@ func _scan(t: TrackData, w: TrackWorld, v: PackedVector3Array, xf: Transform3D, 
 			var h := p.y - t.frame(s, lat).origin.y
 			if h > 0.06 and h < 6.0:
 				bad[int(s)] = "lat %.1f h %.2f mat %s" % [lat, h, mat.shader.resource_path.get_file() if mat else "multimesh"]
+				if OS.has_environment("WC_DEBUG") and mat == w.mats.get("land"):
+					print("      DBG s=%d zone=%s roady=%.2f hw=%.1f tri=" % [s, t.zone_at(s), t.frame(s, lat).origin.y, t.half_width(s)], a, b, c)
 	return v.size() / 3

@@ -10,7 +10,7 @@ const COARSE := 3                 # coarse influence cells are COARSE x CELL
 const MARGIN := 430.0
 const NEAR := 46.0                # exact road distance is kept this far out
 const CLAMP := 17.5               # vertices this close to the road edge stay below the road
-const TILE := 30
+const TILE := 48
 
 var w: Node3D
 var t: TrackData
@@ -135,7 +135,7 @@ func _field() -> void:
 		for k in [-14, -7, 7, 14]:
 			if bridge[(i + k + t.count) % t.count] == 0:
 				deep = false
-		var target := p.y - 1.15
+		var target := p.y - 1.15 - absf(t.right[i].y) * t.hw[i]     # banked: stay below the low edge
 		if deep:
 			target = sea - 6.0 if sea > -1.0e8 else p.y - float(th.zones.bridge.shape.drop)
 		var lim_r := t.hw[i] + CLAMP

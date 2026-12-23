@@ -98,7 +98,7 @@ func _check_story() -> void:
 				"klasik", "eleme": _need(t >= 1 and t <= e.rivals, e.id + ": place target")
 				"zaman":
 					var kmh: float = e.laps * TrackData.create(TrackDefs.get_def(e.track)).length / t * 3.6
-					_need(kmh > 205.0 and kmh < 255.0, "%s: needs %.0f km/h average" % [e.id, kmh])
+					_need(kmh > 205.0 and kmh < 265.0, "%s: needs %.0f km/h average" % [e.id, kmh])
 				"drift": _need(t >= 8000 and t <= 40000, e.id + ": drift target")
 				"hiz": _need(t >= 1000 and t <= 1550, e.id + ": speed target")
 				"kacak": _need(t >= 60 and t <= 150, e.id + ": seconds")

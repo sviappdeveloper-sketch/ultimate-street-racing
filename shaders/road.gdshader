@@ -17,6 +17,8 @@ uniform vec3 kerb_b = vec3(0.65, 0.65, 0.62);
 uniform vec3 drift_col = vec3(0.5);       // linear: sand or snow blown over the edges
 uniform float drift_amt = 0.0;
 uniform float snow = 0.0;
+uniform float dry = 0.0;          // 1 = bone dry day: matt, warm grey, no sky mirror, no puddles
+uniform float patches = 0.0;      // extra repair patches (old town streets)
 
 varying vec3 v_right;
 varying vec3 v_up;
@@ -70,8 +72,8 @@ void fragment() {
 	vec3 col = vec3(0.058, 0.057, 0.062) * (0.75 + 0.5 * n_mid.g) + vec3(0.03) * (grain - 0.5);
 	// repaired patches and seams
 	vec2 pc = floor(vec2(lat / 3.4, s / 11.0));
-	float patch_on = step(0.93, hash12(pc));
-	col *= 1.0 - patch_on * 0.14;
+	float patch_on = step(0.93 - patches * 0.22, hash12(pc));
+	col *= 1.0 - patch_on * (hash12(pc + 7.0) > 0.7 ? -0.22 : 0.14 + patches * 0.12);
 	col *= 1.0 - 0.5 * band(mod(s, 38.0) - 19.0, 0.04, fs);
 	col *= 1.0 - 0.3 * band(lat - 1.7 + (n_mid.g - 0.5) * 0.7, 0.025, fl) * step(0.55, n_big.g);
 	// rubbered-in tyre lanes
@@ -79,8 +81,23 @@ void fragment() {
 	col *= 1.0 - 0.16 * groove;
 
 	float rain = wetness * (1.0 - v_flags.g);
-	float puddle = smoothstep(0.54 - 0.12 * rain, 0.70 - 0.10 * rain, n_big.r * 0.8 + n_mid.r * 0.25) * (1.0 - v_flags.g);
-	float rough = mix(mix(dry_rough, 0.17, rain), 0.05, puddle);
+	if (dry > 0.0) {
+		col *= mix(vec3(1.0), vec3(1.62, 1.52, 1.38), dry);
+		// visible stones, gone before they could shimmer in the distance
+		float agg = texture(noise_tex, v_pos.xz / 0.83).b;
+		col *= 1.0 + (agg - 0.5) * 0.85 * dry * clamp(1.0 - max(fl, fs) * 9.0, 0.0, 1.0);
+		// old braking marks
+		vec2 sc = vec2(floor(s / 46.0), floor((lat + hw) / (hw * 0.5)));
+		float h = hash12(sc + 3.7);
+		if (h > 0.72) {
+			float mid = (sc.y + 0.5) * hw * 0.5 - hw + (h - 0.86) * 4.0 + sin(s * 0.05 + h * 40.0) * 0.5;
+			float along = smoothstep(2.0, 12.0, mod(s, 46.0)) * (1.0 - smoothstep(24.0, 44.0, mod(s, 46.0)));
+			float two = band(abs(lat - mid) - 0.8, 0.13, fl);
+			col *= 1.0 - 0.38 * two * along * dry;
+		}
+	}
+	float puddle = smoothstep(0.54 - 0.12 * rain, 0.70 - 0.10 * rain, n_big.r * 0.8 + n_mid.r * 0.25) * (1.0 - v_flags.g) * (1.0 - dry);
+	float rough = mix(mix(mix(dry_rough, 0.95, dry), 0.17, rain), 0.05, puddle);
 	col *= 1.0 - 0.45 * puddle;
 	col *= 1.0 - 0.28 * rain;
 
@@ -141,10 +158,10 @@ void fragment() {
 
 	ALBEDO = col;
 	ROUGHNESS = rough;
-	SPECULAR = 0.5;
+	SPECULAR = mix(0.5, 0.12, dry);
 	vec3 nm = texture(normal_tex, v_pos.xz / 2.6).rgb;
 	NORMAL_MAP = mix(nm, vec3(0.5, 0.5, 1.0), max(puddle * 0.93, paint * 0.5));
-	NORMAL_MAP_DEPTH = 0.75;
+	NORMAL_MAP_DEPTH = mix(0.75, 1.0, dry);
 	float splash = 0.0;
 	if (rain > 0.01) {
 		float near_f = 1.0 - smoothstep(7.0, 20.0, distance(INV_VIEW_MATRIX[3].xyz, v_pos));
@@ -167,7 +184,7 @@ void fragment() {
 	r += rt * (n_mid.b - 0.5) * 0.02 * (1.0 - puddle) + up * (grain - 0.5) * 0.02 * (1.0 - puddle);
 	float ry = max(dot(r, up), 0.015);
 	float fres = 0.08 + 0.92 * pow(1.0 - clamp(dot(v, up), 0.0, 1.0), 4.0);
-	float wet = mix(mix(0.28, 0.75, rain), 1.0, puddle);
+	float wet = mix(mix(0.28, 0.75, rain), 1.0, puddle) * (1.0 - 0.8 * dry);
 	vec3 emit = vec3(0.0);
 	if (v_flags.r > 0.01) {
 		float pool = lamp_pool(lat, s, hw) * v_flags.r * (1.0 + 0.35 * night) * lamp_on;

@@ -18,7 +18,7 @@ def rim_spec(kind="spoke", n=5, split=0.0, twist=0.0, wh=0.05, wr=0.045, dish=0.
 # after-market choices 1..4 of the garage
 RIM_OPTIONS = [
     rim_spec(n=5, wh=0.11, wr=0.055, dish=0.07, mat="rim", lip="chrome", cap="accent"),                # 1 star
-    rim_spec(n=10, twist=0.55, wh=0.017, wr=0.017, dish=0.035, mat="rim_gold", lip="rim_gold", both=True),  # 2 gold lattice
+    rim_spec(n=9, twist=0.55, wh=0.017, wr=0.017, dish=0.035, mat="rim_gold", lip="rim_gold", both=True),  # 2 gold lattice
     rim_spec(kind="disc", n=7, mat="rim_white", lip="rim_dark", cap="rim_dark"),                       # 3 aero disc
     rim_spec(n=6, wh=0.055, wr=0.075, dish=0.03, mat="rim_dark", lip="chrome", deep=0.07, cap="chrome"),  # 4 deep black
 ]
@@ -51,7 +51,7 @@ def wheel(lod, side, R, W, st):
     """side=+1 right. Origin at hub centre; +x*side is outward. lod 2 = traffic."""
     m = Mesh()
     hi = lod == 0
-    seg = {0: 32, 1: 14, 2: 10}[lod]
+    seg = st.get("seg", {0: 32, 1: 14, 2: 10}[lod])
     h = W / 2
     rr = R - st["tyre"]
     if hi:
@@ -117,7 +117,7 @@ def wheel(lod, side, R, W, st):
 
 def option_wheels(lod):
     """nodes r1..r4: right hand wheels of nominal size 0.355 x 0.30, scaled by the game"""
-    return [("r%d" % (i + 1), wheel(lod, 1, 0.355, 0.30, st), (0, 0, 0)) for i, st in enumerate(RIM_OPTIONS)]
+    return [("r%d" % (i + 1), wheel(lod, 1, 0.355, 0.30, dict(st, seg=20) if lod == 0 else st), (0, 0, 0)) for i, st in enumerate(RIM_OPTIONS)]
 
 
 # ---------------------------------------------------------------- lofts for the driver
@@ -209,6 +209,13 @@ def helmet(seg_th, seg_ph, visor_mat="visor"):
     for s in (-1, 1):   # visor hinges
         p = helmet_point(s * VIS_TH, 0.10, 0.004)
         tube(m, "chrome", [p - norm(p) * 0.006, p + norm(p) * 0.004], 0.020, 10)
+    if seg_th >= 40:    # portrait only: chin guard seam, breathing slots and brow vents
+        tube(m, "black", [helmet_point(t, -0.36, 0.0015) for t in np.linspace(-1.5, 1.5, 30)], 0.0032, 4, False, 1.0, False)
+        for ph, half in ((-0.52, 0.30), (-0.62, 0.24), (-0.72, 0.18)):
+            tube(m, "black", [helmet_point(t, ph, 0.002) for t in np.linspace(-half, half, 9)], 0.0048, 5)
+        for s in (-1, 1):
+            tube(m, "black", [helmet_point(s * 0.28, p, 0.002) for p in np.linspace(0.62, 0.84, 6)], 0.0050, 5)
+            tube(m, "chrome", [helmet_point(s * t, -0.50, 0.002) for t in np.linspace(0.62, 0.95, 6)], 0.0060, 5)
     return m
 
 
@@ -224,7 +231,7 @@ def arm_segment(r0, r1, seg, mat="suit", cuff=None):
 
 def glove(seg):
     m = Mesh()
-    tube(m, "glove", [V(0, -0.045, 0), V(0, -0.02, 0), V(0, 0.025, 0), V(0, 0.045, 0)], [0.026, 0.038, 0.040, 0.018], seg, False, 0.8)
+    tube(m, "suit2", [V(0, -0.045, 0), V(0, -0.02, 0), V(0, 0.025, 0), V(0, 0.045, 0)], [0.026, 0.038, 0.040, 0.018], seg, False, 0.8)
     return m
 
 
@@ -271,7 +278,7 @@ def torso(seg, fine=True):
 def driver_nodes(lod):
     hi = lod == 0
     body = torso(16 if hi else 8, hi)
-    head = helmet(24 if hi else 10, 14 if hi else 8)
+    head = helmet(22 if hi else 10, 13 if hi else 8)
     if not hi:
         for s in (-1, 1):   # static arms of rival drivers
             tube(body, "suit", [V(s * 0.20, -0.07, 0.40), V(s * 0.23, 0.14, 0.23), V(s * 0.12, 0.38, 0.29)], [0.055, 0.045, 0.036], 5)
@@ -302,7 +309,7 @@ def bust_nodes():
     for s in (-1, 1):
         tube(body, "suit", [V(s * 0.255, -0.01, 0.36), V(s * 0.325, 0.0, 0.25), V(s * 0.350, 0.0, 0.08), V(s * 0.355, 0.02, -0.06)], [0.068, 0.078, 0.068, 0.060], 14)
         tube(body, "suit2", [V(s * 0.085, 0.082, 0.455), V(s * 0.20, 0.083, 0.400), V(s * 0.295, 0.070, 0.33)], 0.012, 6)
-        tube(body, "black", [V(s * 0.150, 0.150, 0.22), V(s * 0.170, 0.135, 0.335), V(s * 0.150, 0.090, 0.42), V(s * 0.12, 0.0, 0.447)], 0.022, 6, False, 0.45)
+        tube(body, "black", [V(s * 0.150, 0.150, 0.22), V(s * 0.170, 0.135, 0.335), V(s * 0.150, 0.090, 0.42), V(s * 0.12, 0.0, 0.447)], 0.036, 8, False, 0.28)
     tube(body, "chrome", [V(0, 0.142, 0.0), V(0, 0.157, 0.12), V(0, 0.156, 0.24), V(0, 0.138, 0.33), V(0, 0.108, 0.40), V(0, 0.086, 0.455), V(0, 0.082, 0.505)], 0.007, 6)
     box(body, "suit2", (-0.105, 0.146, 0.255), (0.085, 0.012, 0.030))
     box(body, "rim_white", (0.105, 0.146, 0.262), (0.062, 0.012, 0.044))

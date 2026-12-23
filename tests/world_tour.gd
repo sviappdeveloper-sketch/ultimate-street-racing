@@ -1,5 +1,6 @@
 extends Node3D
 ## Chase views of many tracks: xvfb-run -a godot --path . --resolution 960x432 res://tests/world_tour.tscn -- t=alp,ege
+## x=1 places a roadblock, a spike strip and a flashing speed camera just ahead of each view.
 ## Options: n=views per track, s=fractions, w=weather, tod=, q=level, out=dir. Images go to out/<id>_<k>.png.
 
 func _ready() -> void:
@@ -12,6 +13,7 @@ func _ready() -> void:
 	var out := "/tmp/w1shots"
 	var high := 2.2
 	var back := 6.0
+	var extras := false
 	for a: String in OS.get_cmdline_user_args():
 		var kv := a.split("=")
 		match kv[0]:
@@ -24,6 +26,7 @@ func _ready() -> void:
 			"out": out = kv[1]
 			"h": high = float(kv[1])
 			"back": back = float(kv[1])
+			"x": extras = kv[1] == "1"
 	if ids.is_empty():
 		for d: Dictionary in TrackDefs.all():
 			ids.append(d.id)
@@ -68,6 +71,13 @@ func _ready() -> void:
 			cam.global_position = f.origin + Vector3(0, high, 0)
 			cam.look_at(t.frame(s + 14.0).origin + Vector3(0, 1.1, 0))
 			car.global_transform = t.frame(s + 4.0, 2.6)
+			if extras:
+				world.set_roadblocks([{"s": s + 24.0, "lat": -3.5}, {"s": s + 24.0, "lat": 3.5}])
+				world.set_strips([{"s": s + 12.0, "lat": -3.0}])
+				var u0 := Time.get_ticks_usec()
+				world.set_speed_cams([t.wrap_s(s + 30.0)])
+				world.flash_cam(0)
+				print("extras us ", Time.get_ticks_usec() - u0)
 			for j in 3:
 				await RenderingServer.frame_post_draw
 			var img := get_viewport().get_texture().get_image()

@@ -40,7 +40,7 @@ func _reset_extras() -> void:
 			mats[k].set_shader_parameter(u, null)
 		mats[k].set_shader_parameter("sun_dir", world.SUN_DIR)
 	for k: String in ["road", "ground", "foliage", "land"]:
-		for u: String in ["lamp_on", "dry_rough", "snow", "drift_amt", "glow_scale", "wetness"]:
+		for u: String in ["lamp_on", "dry_rough", "dry", "snow", "drift_amt", "glow_scale", "wetness"]:
 			if k != "road" or u != "wetness":
 				mats[k].set_shader_parameter(u, null)
 	mats.water.set_shader_parameter("shore_lights", null)
@@ -108,7 +108,7 @@ func _apply_theme(weather: String, tod: String) -> void:
 			sun_e *= 0.7
 			amb = amb.lerp(Color(0.85, 0.62, 0.42), 0.65) if not night else amb
 			fog = sand
-			fog_d = 0.0052
+			fog_d = 0.0040
 			oc_lo = Vector3(0.62, 0.34, 0.13) if not night else Vector3(0.05, 0.035, 0.025)
 			oc_hi = Vector3(0.34, 0.19, 0.09) if not night else Vector3(0.02, 0.015, 0.012)
 			oc_warm = Vector3.ZERO
@@ -155,6 +155,9 @@ func _apply_theme(weather: String, tod: String) -> void:
 	mats.road.set_shader_parameter("night", n)
 	mats.road.set_shader_parameter("lamp_on", lamp_on)
 	mats.road.set_shader_parameter("dry_rough", 0.68 if day else 0.46)
+	# only rain leaves the road glossy: matt by day, a little sheen at dusk, more at night
+	var dry := 0.0 if weather == "yagmur" else (0.55 if weather == "kar" else (1.0 if day else (0.45 if night else 0.75)))
+	mats.road.set_shader_parameter("dry", dry)
 	var drift: Color = th.get("drift", Color(0.5, 0.4, 0.3))
 	var drift_amt: float = th.get("drift_amt", 0.0)
 	if th.get("snow", 0.0) > 0.5:

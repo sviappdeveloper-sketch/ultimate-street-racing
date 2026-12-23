@@ -815,6 +815,28 @@ def falkon_wing(m, lod):
             m.flat("carbon", q, [(0, 1, 2), (0, 2, 3)])
 
 
+def falkon_wing_low(m, lod):
+    """option 1: a low blade sitting close over the tail"""
+    hi = lod == 0
+    def foil(x):
+        yc, zc = -2.12 - 0.035 * (x / 0.76) ** 2, 0.925
+        prof = [(0.11, 0.000), (0.07, 0.014), (0.0, 0.018), (-0.09, 0.030), (-0.10, 0.018), (-0.02, -0.004), (0.06, -0.008), (0.11, 0.000)]
+        return [np.array([x, yc + a, zc + b]) for a, b in prof]
+    P = np.array([foil(x) for x in np.linspace(0, 0.76, 10 if hi else 5)])
+    smooth_solid(m, "carbon", P, np.array([p.mean(axis=0) for p in P]), True)
+    for sx in (1, -1):
+        V = foil(sx * 0.76)
+        m.add("carbon", V, [np.array([sx * 1.0, 0, 0])] * len(V), [(0, i, i + 1) for i in range(1, len(V) - 1)])
+        box(m, "carbon", (sx * 0.55, -2.12, 0.885), (0.035, 0.12, 0.085))
+
+
+def falkon_wing_tall(m, lod):
+    """option 2: the stock wing on much taller stays"""
+    falkon_wing(m, lod)
+    for prim in m.prims.values():
+        prim[0] = [np.array([v[0] * (1.05 if v[2] > 0.90 else 1.0), v[1] - (0.05 if v[2] > 0.90 else 0.0), v[2] + (0.15 if v[2] > 0.90 else 0.0)]) for v in prim[0]]
+
+
 def interior(m):
     # floor and firewall
     box(m, "black", (0, -0.57, 0.70), (1.34, 0.03, 0.40))
@@ -830,7 +852,7 @@ def wheel(lod, side, R, W):
     """side=+1 right. Local origin at hub centre; +x*side is outward."""
     m = Mesh()
     hi = lod == 0
-    seg = 34 if hi else 15
+    seg = 30 if hi else 15
     h = W / 2
     rr = R - 0.082  # rim radius
     # tyre: inner bead -> inner wall -> tread -> outer wall -> outer bead
@@ -902,7 +924,10 @@ def build_falkon(lod):
         interior(body)
     wing = Mesh()
     falkon_wing(wing, lod)
-    nodes = [("body", body, (0, 0, 0)), ("wing0", wing, (0, 0, 0))]
+    low, tall = Mesh(), Mesh()
+    falkon_wing_low(low, lod)
+    falkon_wing_tall(tall, lod)
+    nodes = [("body", body, (0, 0, 0)), ("wing0", wing, (0, 0, 0)), ("wing1", low, (0, 0, 0)), ("wing2", tall, (0, 0, 0))]
     for nm, sx, ya, hub, R, W in (("fl", -1, AXLE_F, HUB_F, R_F, W_F), ("fr", 1, AXLE_F, HUB_F, R_F, W_F),
                                   ("rl", -1, AXLE_R, HUB_R, R_R, W_R), ("rr", 1, AXLE_R, HUB_R, R_R, W_R)):
         nodes.append(("wheel_" + nm, wheel(lod, sx, R, W), (sx * hub, ya, R)))

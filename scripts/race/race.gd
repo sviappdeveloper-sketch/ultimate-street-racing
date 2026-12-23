@@ -659,7 +659,7 @@ func _settle() -> void:
 		var i: int = ids[k]
 		rows.append({"pos": k + 1, "name": infos[i].name, "color": infos[i].color, "is_player": i == me,
 			"time": core.finish[i], "best_lap": core.best_lap[i], "out": cars[i].out, "left": false})
-		if i == me:
+		if i == me and not core.chase():
 			race_position = k + 1
 	var rec := false
 	var key := Game.record_key(track.id, opts)

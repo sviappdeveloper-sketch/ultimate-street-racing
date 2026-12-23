@@ -3,5 +3,5 @@ shader_type sky;
 #include "res://shaders/sky_common.gdshaderinc"
 
 void sky() {
-	COLOR = out_col(sky_color(EYEDIR));
+	COLOR = out_col(sky_color(EYEDIR, TIME));
 }

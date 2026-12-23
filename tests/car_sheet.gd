@@ -57,7 +57,6 @@ func _ready() -> void:
 	add_child(ground)
 	cam = Camera3D.new()
 	add_child(cam)
-	print("ready ", Time.get_ticks_msec())
 	var args := OS.get_cmdline_user_args()
 	var name_: String = args[0]
 	var images: Array[Image] = []
@@ -84,6 +83,8 @@ func _shot(spec: String) -> Image:
 	if p.size() > 4:
 		for kv in p[4].split(","):
 			var t := kv.split("=")
+			if t[0] == "":
+				continue
 			if t[0] == "lod":
 				lod1 = true
 			else:
@@ -91,7 +92,6 @@ func _shot(spec: String) -> Image:
 	var car := CarVisual.new()
 	add_child(car)
 	car.setup_car(look, not lod1)
-	print("built ", Time.get_ticks_msec())
 	var sim := CarSim.new()
 	var inp := CarInput.new()
 	if state == "damage":
@@ -117,7 +117,6 @@ func _shot(spec: String) -> Image:
 		else:
 			sim.set("ev_ability", "")
 		car.sync(sim, inp, 1.0 / 30.0)
-		print("frame ", i, " ", Time.get_ticks_msec())
 		if state == "siren":
 			car._siren_t = 0.0
 		await get_tree().process_frame

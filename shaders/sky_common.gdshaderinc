@@ -34,7 +34,7 @@ float sky_hash(vec3 p) {
 	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
 }
 
-vec3 sky_color(vec3 d) {
+vec3 sky_color(vec3 d, float now) {
 	float h = clamp(d.y, 0.0, 1.0);
 	vec3 sd = normalize(sun_dir);
 	vec2 fd = normalize(d.xz + vec2(1e-5));
@@ -70,7 +70,7 @@ vec3 sky_color(vec3 d) {
 		if (aurora > 0.0) {
 			// slow curtains of light: bright lower hem, long soft rays upwards
 			float az = atan(d.x, d.z);
-			float t = TIME * 0.035;
+			float t = now * 0.035;
 			float w = texture(sky_noise, vec2(az * 0.22 + t * 0.4, 0.31)).g;
 			float w2 = texture(sky_noise, vec2(az * 0.55 - t, 0.67)).r;
 			float rays = texture(sky_noise, vec2(az * 3.1 + t * 2.0, h * 0.25)).g;
@@ -82,7 +82,7 @@ vec3 sky_color(vec3 d) {
 				vec3 cc = mix(vec3(0.08, 0.95, 0.42), vec3(0.45, 0.16, 0.85), smoothstep(0.02, 0.22, up));
 				au += cc * band * (0.25 + 1.3 * smoothstep(0.35, 0.75, rays)) * (i == 0 ? 0.85 : 0.5) * smoothstep(0.25, 0.6, w2 + w * 0.3);
 			}
-			nc += au * aurora * (0.55 + 0.45 * smoothstep(0.3, 0.7, texture(sky_noise, vec2(atan(d.x, d.z) * 0.16 + TIME * 0.006, 0.13)).r));
+			nc += au * aurora * (0.55 + 0.45 * smoothstep(0.3, 0.7, texture(sky_noise, vec2(atan(d.x, d.z) * 0.16 + now * 0.006, 0.13)).r));
 		}
 		vec3 md = normalize(moon_dir);
 		float m = max(dot(d, md), 0.0);

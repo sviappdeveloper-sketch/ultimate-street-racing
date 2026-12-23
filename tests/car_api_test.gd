@@ -56,5 +56,37 @@ func _ready() -> void:
 		c.sync(sim, inp, 1.0 / 60.0)
 		c.set_showroom(false)
 		c.set_headlights(false)
+	# stage 3: every body, option and state through set_look; traffic and portrait
+	var c3 := CarVisual.new()
+	add_child(c3)
+	c3.setup_car({"body": "poyraz", "paint": Color.RED}, true)
+	var bodies := ["poyraz", "yagiz", "doruk", "kivilcim", "karayel", "falkon", "golge", "atmaca", "yildirim", "zirve"]
+	for i in 24:
+		c3.set_look({"body": bodies[i % bodies.size()], "paint": Color.BLUE, "rim": i % 5, "stripe": i % 6, "wing": i % 3, "helmet": Color.WHITE, "police": i % 7 == 6})
+		sim.hp = 1.0 - (i % 4) * 0.3
+		sim.shield_t = 1.0 if i % 3 == 0 else 0.0
+		sim.emp_t = 1.0 if i % 5 == 0 else 0.0
+		sim.ev_ability = "sok" if i % 6 == 0 else ""
+		c3.set_siren(i % 7 == 6)
+		for k in 4:
+			c3.sync(sim, inp, 1.0 / 60.0)
+		await get_tree().process_frame
+	var t := TrafficVisual.new()
+	add_child(t)
+	for i in 6:
+		t.setup(i, Color.GREEN)
+		t.roll(3.0)
+		t.set_brake(true)
+		t.set_indicator(1)
+		await get_tree().process_frame
+		t.set_brake(false)
+		t.set_indicator(0)
+	var h := HelmetPortrait.new()
+	h.setup(Color.WHITE, Color.BLACK, Color.RED, 0)
+	add_child(h)
+	h.talk(true)
+	for i in 6:
+		h.setup(Color.WHITE, Color.BLACK, Color.RED, i)
+		await get_tree().process_frame
 	print("car api ", "ok" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)

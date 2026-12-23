@@ -94,8 +94,8 @@ void fragment() {
 	float rim = 1.0 - abs(dot(normalize(NORMAL), normalize(VIEW)));
 	float wave = pow(0.5 + 0.5 * sin(p.y * 22.0 - TIME * 7.0), 6.0);
 	float cell = pow(abs(sin(p.x * 14.0 + TIME) * sin(p.z * 14.0 - TIME * 0.7)), 8.0);
-	ALBEDO = vec3(0.15, 0.65, 1.0) * 2.0;
-	ALPHA = (pow(rim, 2.2) * 0.85 + wave * 0.08 + cell * 0.12) * fade;
+	ALBEDO = vec3(0.12, 0.58, 1.0) * 1.15;
+	ALPHA = (pow(rim, 3.0) * 0.60 + wave * 0.06 + cell * 0.10) * fade;
 }
 """
 
@@ -788,7 +788,7 @@ func _build_driver(parent: Node3D, suffix: String) -> void:
 		wheel.position = _seat + Vector3(0, 0.29, -0.42)
 		_swheel = wheel
 		for src: MeshInstance3D in [upper, fore, glove]:
-			src.free()
+			src.queue_free()
 		_pose_arms(0.0)
 	model.free()
 
@@ -960,7 +960,10 @@ static func _shared_mat(key: String) -> StandardMaterial3D:
 		"light_amber":
 			m = _make_emissive(Color(0.7, 0.3, 0.02), Color(1.0, 0.45, 0.02), 0.8)
 		"suit":
-			m.albedo_color = Color(0.075, 0.085, 0.115)
+			m.albedo_color = Color(0.15, 0.17, 0.23)
+			m.emission_enabled = true
+			m.emission = Color(0.15, 0.17, 0.25)
+			m.emission_energy_multiplier = 0.12
 			m.roughness = 0.75
 		"visor":
 			m.albedo_color = Color(0.02, 0.03, 0.05)

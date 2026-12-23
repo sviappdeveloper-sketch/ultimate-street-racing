@@ -70,6 +70,16 @@ class Car:
                 z = max(z, R + math.sqrt(r * r - d * d))
         return z
 
+    def shoulder(self, y, zsh):
+        """the belt line, pushed up over each wheel in one soft swell (never a copy of the arch circle)"""
+        for (ya, R, W, hub), r in zip(self.wheels, self.arch):
+            d = abs(y - ya)
+            need = R + r + 0.088 - 0.10 * (d / r) ** 2 if d < r else R + r - 0.012 - (d - r) * 1.15
+            k = 0.06
+            h = max(k - abs(zsh - need), 0.0) / k
+            zsh = max(zsh, need) + h * h * k * 0.25
+        return zsh
+
     def flare(self, y):
         f = 0.0
         sp = self.sp
@@ -88,7 +98,7 @@ class Car:
         g = {k: self.C[k](y) for k in KEYNAMES}
         za = -1.0 if noarch else self.arch_z(y)
         zs, zb = g["zs"], g["zb"]
-        zsh = max(g["zsh"], za + 0.085)
+        zsh = self.shoulder(y, g["zsh"])
         rx, rz = sp.get("roll", (0.055, 0.045))
         z6 = zsh + rz
         zd = max(g["zd"], z6 + 0.006)
@@ -240,6 +250,22 @@ class Car:
         return float(np.interp(z, *self.sp[key]))
 
     def face_pt(self, end, x, z, off=0.0):
+        """point of the nose or tail at (x, z); past the flat of the face it wraps round the corner on the flank"""
+        w = self.half_width_at(end, z) - 0.004
+        if abs(x) > w:
+            y_end = self.Y_NOSE if end == "front" else self.Y_TAIL
+            inward = -1.0 if end == "front" else 1.0
+            lo, hi = 0.0, 0.6
+            for _ in range(10):
+                mid = (lo + hi) / 2
+                if self.side_pt(y_end + inward * mid, z)[0][0] < abs(x):
+                    lo = mid
+                else:
+                    hi = mid
+            p, n = self.side_pt(y_end + inward * hi, z, off)
+            if x < 0:
+                p, n = p * V(-1, 1, 1), n * V(-1, 1, 1)
+            return p, n
         y = self.face_y(end, x, z)
         e = 0.004
         dx = (self.face_y(end, x + e, z) - self.face_y(end, x - e, z)) / (2 * e)
@@ -254,22 +280,19 @@ class Car:
         xs = np.array([p[0] for p in shape])
         lo = np.array([p[1] for p in shape])
         hi = np.array([p[2] for p in shape])
-        T = np.linspace(xs[0], xs[-1], nx if self.hi else max(3, nx // 3))
+        T = np.linspace(xs[0], xs[-1], int(nx * 1.4) if self.hi else max(4, nx // 2))
         for x_ in xs[1:-1]:
             T = np.append(T, x_)
         T = np.unique(T)
-        rows = nz if self.hi else 2
+        rows = max(nz, 5) if self.hi else 3
+        off = off + 0.002
         P = np.zeros((rows, len(T), 3))
         N = np.zeros_like(P)
         for i in range(rows):
             for j, x in enumerate(T):
                 a, b = np.interp(x, xs, lo), np.interp(x, xs, hi)
                 z = a + (b - a) * i / (rows - 1)
-                xx = x
-                if clamp:
-                    w = self.half_width_at(end, z) - 0.012
-                    xx = max(min(x, w), -w)
-                P[i, j], N[i, j] = self.face_pt(end, xx, z, off)
+                P[i, j], N[i, j] = self.face_pt(end, x, z, off)
         (m or self.m).grid(mat, P, N, mirror and xs[0] >= -1e-6)
 
     def face_line(self, mat, end, pts, radius, off=0.004, mirror=True, sides=5, m=None, squash=1.0):
@@ -331,7 +354,7 @@ class Car:
                 P[i, j], N[i, j] = self.side_pt(y, a + (b - a) * i / (rows - 1), off)
         (m or self.m).grid(mat, P, N, mirror)
 
-    def side_line(self, mat, pts, width=0.006, off=0.0025, mirror=True, side=1, m=None, step=0.06):
+    def side_line(self, mat, pts, width=0.006, off=0.0048, mirror=True, side=1, m=None, step=0.04):
         """thin ribbon on the flank through [(y, z)]"""
         path = []
         for (y0, z0), (y1, z1) in zip(pts, pts[1:]):
@@ -342,10 +365,10 @@ class Car:
         PN = [self.side_pt(y, z, off) for y, z in path]
         self.ribbon(mat, [p for p, _ in PN], [n for _, n in PN], width, mirror, side, m)
 
-    def top_line(self, mat, pts, width=0.006, off=0.0025, mirror=True, m=None):
+    def top_line(self, mat, pts, width=0.006, off=0.0052, mirror=True, m=None):
         path = []
         for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
-            n = max(2, int(math.hypot(x1 - x0, y1 - y0) / (0.08 if self.hi else 0.35)) + 1)
+            n = max(2, int(math.hypot(x1 - x0, y1 - y0) / (0.045 if self.hi else 0.35)) + 1)
             for t in np.linspace(0, 1, n)[:-1]:
                 path.append((x0 + (x1 - x0) * t, y0 + (y1 - y0) * t))
         path.append(pts[-1])
@@ -367,6 +390,49 @@ class Car:
                 a, b = np.interp(y, ys, lo), np.interp(y, ys, hi)
                 P[i, j], N[i, j] = self.top_pt(a + (b - a) * i / (cols - 1), y, off)
         (m or self.m).grid(mat, P, N, mirror)
+
+    def top_vent(self, shape, slats=3, lip="paint"):
+        """opening in a bonnet or deck: dark floor, raised lip in body colour, slats. shape: [(y, xlo, xhi)]"""
+        order = sorted(shape)
+        self.top_patch("black", shape, 0.008, 14, 7)
+        if not self.hi:
+            return
+        for k in (1, 2):
+            self.top_line(lip, [(p[k], p[0]) for p in order], 0.001, 0.006)
+            path = [self.top_pt(p[k], p[0], 0.006)[0] for p in order]
+            tube(self.m, lip, smooth_path(path, 4), 0.012, 5, True, 0.8)
+        for p in (order[0], order[-1]):
+            tube(self.m, lip, [self.top_pt(p[1] + (p[2] - p[1]) * t, p[0], 0.006)[0] for t in np.linspace(0, 1, 5)], 0.012, 5, True, 0.8)
+        y0, y1 = order[0][0], order[-1][0]
+        for i in range(slats):
+            y = y0 + (y1 - y0) * (i + 1) / (slats + 1)
+            lo = float(np.interp(y, [p[0] for p in order], [p[1] for p in order]))
+            hi = float(np.interp(y, [p[0] for p in order], [p[2] for p in order]))
+            tube(self.m, "carbon", [self.top_pt(lo + (hi - lo) * t, y, 0.016)[0] for t in np.linspace(0, 1, 5)], 0.009, 4, True, 0.6, False)
+
+    def side_vent(self, shape, blades=2, lip="paint", blade="paint"):
+        """intake in a flank: dark throat, rolled lip round it and blades across. shape: [(y, zlo, zhi)]"""
+        order = sorted(shape)
+        self.side_patch("black", shape, 0.007, 18, 6)
+        if not self.hi:
+            return
+        ys = [p[0] for p in order]
+        edge = [(p[0], p[1]) for p in order] + [(p[0], p[2]) for p in order[::-1]]
+        edge.append(edge[0])
+        path = []
+        for (a, b), (c, d) in zip(edge, edge[1:]):
+            for t in np.linspace(0, 1, 6)[:-1]:
+                path.append(self.side_pt(a + (c - a) * t, b + (d - b) * t, 0.008)[0])
+        path.append(path[0])
+        tube(self.m, lip, path, 0.014, 6, True, 0.8, False)
+        for i in range(blades):
+            f = (i + 1) / (blades + 1)
+            line = []
+            for y in np.linspace(ys[0] + 0.02, ys[-1] - 0.02, 10):
+                lo = float(np.interp(y, ys, [p[1] for p in order]))
+                hi = float(np.interp(y, ys, [p[2] for p in order]))
+                line.append(self.side_pt(float(y), lo + (hi - lo) * f, 0.016)[0])
+            tube(self.m, blade, line, 0.011, 4, True, 0.7)
 
     def ribbon(self, mat, pts, nrm, width, mirror=True, side=1, m=None):
         P = np.array(pts)
@@ -492,14 +558,20 @@ class Car:
         return V(xr * (1 - w), y, zr + (zt - zr) * (1 - (1 - w) ** self.gh.get("round", 2.2)))
 
     def gpatch(self, mat, fn, vs, ylo, yhi, ny, off=0.0, top=False, m=None):
-        P = np.zeros((len(vs), ny, 3))
+        span = []
+        for v in vs:
+            a = ylo(v) if callable(ylo) else ylo
+            span.append((a, max(a, yhi(v) if callable(yhi) else yhi)))
+        # low detail: put a sample on every roof-line key so long roofs do not cut their corners
+        knots = [[k for k, _ in self.gh["top"] if a + 0.05 < k < b - 0.05] if self.lod == 2 else [] for a, b in span]
+        count = ny + max(len(k) for k in knots)
+        P = np.zeros((len(vs), count, 3))
         N = np.zeros_like(P)
         e = 2e-3
         for i, v in enumerate(vs):
-            a = ylo(v) if callable(ylo) else ylo
-            b = yhi(v) if callable(yhi) else yhi
-            b = max(a, b)
-            for j, y in enumerate(np.linspace(a, b, ny)):
+            a, b = span[i]
+            ys = sorted(list(np.linspace(a, b, count - len(knots[i]))) + knots[i])
+            for j, y in enumerate(ys):
                 yy = min(max(y, self.gy0 + e), self.gy1 - e)
                 dv = fn(yy, min(1, v + e)) - fn(yy, max(0, v - e))
                 dy = fn(yy + e, v) - fn(yy - e, v)
@@ -629,8 +701,8 @@ class Car:
         xb, zb = self.gbase(y)
         base = V(xb - 0.02, y, zb + 0.03)
         z = zb + 0.11 if z is None else z
-        x = max(xb + 0.16, self.C["w"](y) + 0.03)
-        tube(m, "carbon", [base, V((xb + x) / 2, y - 0.04, z - 0.015), V(x - 0.04, y - 0.05, z)], 0.017, 6, True, 0.6)
+        x = max(xb + 0.14, self.C["w"](y) - 0.01)
+        tube(m, mat, [base, V((xb + x) / 2, y - 0.04, z - 0.022), V(x - 0.02, y - 0.05, z)], [0.038, 0.028, 0.032], 6, True, 0.6)
         if style == "round":    # chrome classic
             c = V(x, y - 0.06, z + 0.01)
             tube(m, "chrome", [c + V(0, 0.05, 0), c + V(0, 0.02, 0), c + V(0, -0.02, 0), c + V(0, -0.028, 0)], [0.016, 0.05, 0.062, 0.058], 10 if self.hi else 6, True, 0.9, False)
@@ -652,7 +724,7 @@ class Car:
         if self.hi:
             self.side_line(mat, [(y, z), (y - 0.13, z + 0.004)], 0.022, 0.006)
 
-    def shut(self, pts, width=0.006):
+    def shut(self, pts, width=0.0085):
         if self.hi:
             self.side_line("black", pts, width)
 
@@ -766,7 +838,7 @@ class Car:
         self.m.add(mouth, [cen] + front, [V(0, 1, 0)] * 8, [(0, i, i + 1) for i in range(1, 7)])
         tube(self.m, mat, face, 0.012, 5, False, 1.0, False)
 
-    def exhaust(self, end, x, z, r=0.07, wide=1.1, mat="chrome", proud=0.07, mirror=True):
+    def exhaust(self, end, x, z, r=0.07, wide=1.1, mat="chrome", proud=0.022, mirror=True):
         sides = 16 if self.hi else 7
         c = V(x, self.face_y(end, x, z), z)
         ang = np.linspace(0, 2 * math.pi, sides + 1)
@@ -781,11 +853,11 @@ class Car:
         for s in ((1, -1) if mirror else (1,)):
             self.m.add("black", [v * V(s, 1, 1) for v in Vs], [V(0, -1, 0)] * len(Vs), [(0, 1 + j, 1 + (j + 1) % sides) for j in range(sides)])
 
-    def diffuser(self, xs=(0.0, 0.22, 0.44), length=0.34, z=0.30, mat="mesh"):
+    def diffuser(self, xs=(0.0, 0.22, 0.44), length=0.34, z=0.30, mat="carbon"):
         for x in xs:
             for s in ((1,) if x == 0 else (1, -1)):
                 y = self.face_y("rear", x, z)
-                prism(self.m, mat, [(y + length, z - 0.12), (y - 0.01, z - 0.12), (y - 0.035, z - 0.06), (y + 0.015, z + 0.035), (y + length, z - 0.08)],
+                prism(self.m, mat, [(y + length, z - 0.055), (y + 0.06, z - 0.055), (y + 0.015, z - 0.025), (y + 0.035, z + 0.025), (y + length, z - 0.035)],
                       s * x - 0.008, s * x + 0.008, False)
 
 
@@ -837,7 +909,7 @@ GLYPHS = {
     "P": [[(0, 0), (0, 1), (.8, 1), (1, .82), (1, .62), (.8, .46), (0, .46)]],
     "O": [[(.2, 0), (0, .2), (0, .8), (.2, 1), (.8, 1), (1, .8), (1, .2), (.8, 0), (.2, 0)]],
     "L": [[(0, 1), (0, 0), (.9, 0)]],
-    "İ": [[(.5, 0), (.5, .78)], [(.5, .93), (.5, 1.08)]],
+    "İ": [[(.5, 0), (.5, .72)], [(.5, .98), (.5, 1.12)]],
     "T": [[(0, 1), (1, 1)], [(.5, 1), (.5, 0)]],
     "A": [[(0, 0), (.5, 1), (1, 0)], [(.2, .38), (.8, .38)]],
     "K": [[(0, 0), (0, 1)], [(1, 1), (0, .42)], [(.3, .62), (1, 0)]],

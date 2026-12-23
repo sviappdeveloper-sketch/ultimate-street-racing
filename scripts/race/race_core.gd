@@ -208,7 +208,7 @@ func _world(dt: float) -> void:
 				continue
 			var lat: float = traffic_at(k)[1]
 			var key := i * 100 + k
-			var hl := 5.4 if q.type >= 4 else 2.3
+			var hl: float = [2.0, 2.3, 2.45, 2.3, 3.4, 4.3][q.type]
 			var hw := 1.25 if q.type >= 4 else 0.95
 			var gap := absf(lat - c.lateral)
 			if absf(d) < hl + 2.2 and gap < hw + 0.95 and not c.airborne:
@@ -427,7 +427,7 @@ func ram(a: CarSim, b: CarSim, rel: float) -> void:
 	var run := b if a.is_cop else a
 	var d := clampf(rel * 0.013, 0.03, 0.22)
 	if run.shield_t <= 0.0:
-		run.hp = maxf(0.0, run.hp - d * (1.5 if cop.nitro_level > 0 else 1.0) * (0.32 * [1.0, 0.56, 0.38, 0.28, 0.21][heat - 1] if mode == "kacak" else 0.9 + 0.14 * (cars.size() - 2)))
+		run.hp = maxf(0.0, run.hp - d * (1.5 if cop.nitro_level > 0 else 1.0) * (0.32 * [1.0, 0.56, 0.38, 0.2, 0.14][heat - 1] if mode == "kacak" else 0.9 + 0.14 * (cars.size() - 2)))
 	if cop.shield_t <= 0.0:
 		cop.hp = maxf(0.0, cop.hp - d * (1.6 if run.nitro_level >= 2 else 0.35) * (1.0 if mode == "kacak" else 0.35))
 		if mode == "kacak" and cop.hp <= 0.0:

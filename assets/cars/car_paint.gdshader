@@ -65,7 +65,7 @@ void fragment() {
 	if (damage > 0.001) {
 		dent = smoothstep(0.52, 0.86, vnoise(lpos * 3.1)) * damage;
 		vec3 j = vec3(vnoise(lpos * 9.0), vnoise(lpos * 9.0 + 17.0), vnoise(lpos * 9.0 + 41.0)) - 0.5;
-		nv = normalize(NORMAL + (VIEW_MATRIX * vec4(j, 0.0)).xyz * dent * 1.3);
+		nv = normalize(NORMAL + (VIEW_MATRIX * vec4(j, 0.0)).xyz * dent * 0.6);
 	}
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(nv, 0.0)).xyz);
 	vec3 v = normalize(wpos - CAMERA_POSITION_WORLD);
@@ -76,7 +76,7 @@ void fragment() {
 	vec3 col = stripe > 0 ? mix(paint, paint2, stripes(lpos, normalize(lnrm))) : paint;
 	float gl = gloss;
 	if (damage > 0.001) {
-		float grime = smoothstep(0.35, 0.8, vnoise(lpos * 2.2) * 0.6 + vnoise(lpos * 11.0) * 0.4 + (0.55 - lpos.y) * 0.25) * damage;
+		float grime = smoothstep(0.20, 1.05, vnoise(lpos * 1.6) * 0.35 + vnoise(lpos * 14.0) * 0.35 + 0.30 + (0.55 - lpos.y) * 0.55) * damage;
 		float scratch = step(0.80, vnoise(vec3(lpos.x * 4.0, lpos.y * 55.0, lpos.z * 5.0))) * smoothstep(0.55, 0.7, vnoise(lpos * 2.7 + 5.0)) * damage;
 		col = mix(col, vec3(0.045, 0.036, 0.028), clamp(grime * 0.95 + dent * 0.35, 0.0, 0.9));
 		col = mix(col, vec3(0.42, 0.43, 0.45), scratch * 0.85);

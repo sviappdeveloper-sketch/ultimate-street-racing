@@ -13,7 +13,7 @@ const Land := preload("res://scripts/track/land.gd")
 const Extras := preload("res://scripts/track/race_props.gd")
 
 const CHUNK := 290.0
-const LOD_AT := 300.0            # scattered props switch to their low versions here
+const LOD_AT := 180.0            # scattered props switch to their low versions here
 const LAMP_STEP := 32.0          # must match shaders/lamps.gdshaderinc
 const SUN_DIR := Vector3(-0.93, 0.07, -0.36)
 
@@ -316,6 +316,7 @@ func _make_materials() -> void:
 				s += 40.0
 	mats.road = _shader("road", {"noise_tex": noise, "normal_tex": nrm, "track_len": track.length, "crosswalks": walks})
 	mats.road.set_shader_parameter("base_mul", theme.get("road", Vector3.ONE))
+	mats.road.set_shader_parameter("patches", theme.get("patches", 0.0))
 	if theme.has("kerb_a"):
 		mats.road.set_shader_parameter("kerb_a", theme.kerb_a)
 	if theme.has("kerb_b"):
@@ -613,7 +614,32 @@ func _add_mesh(m: Mesh, range_end: float, shadows: bool) -> MeshInstance3D:
 	add_child(mi)
 	return mi
 
+## Fewer draw calls on the dressed tracks: the skyline pieces become one mesh per material, and road,
+## pavement and the plain far scenery are joined over two chunks.
+func _merge_chunks() -> void:
+	for ch in _chunks.size():
+		var d: Dictionary = _chunks[ch]
+		for kind: String in d.keys():
+			var to := ch
+			if kind.ends_with(":far"):
+				to = 0
+			elif ch < _nchunk and (kind == "road" or kind == "ground" or kind.ends_with(":mid")):
+				to = ch - ch % 2
+			if to == ch:
+				continue
+			var g: Geo = d[kind]
+			var into := geo(to, kind) if to < _nchunk else (_chunks[to][kind] as Geo)
+			into.v.append_array(g.v)
+			into.n.append_array(g.n)
+			into.c.append_array(g.c)
+			into.uv.append_array(g.uv)
+			into.uv2.append_array(g.uv2)
+			into.tg.append_array(g.tg)
+			d.erase(kind)
+
 func _commit_chunks() -> void:
+	if theme.id != "bogaz":
+		_merge_chunks()
 	for ch in _chunks.size():
 		var d: Dictionary = _chunks[ch]
 		for kind: String in d:
@@ -625,14 +651,14 @@ func _commit_chunks() -> void:
 			var base := kind.get_slice(":", 0)
 			match base:
 				"road", "ground":
-					rng_end = 1100.0
+					rng_end = 1100.0 if theme.id == "bogaz" else 800.0
 				"land":
 					rng_end = 1300.0
 				"foliage":
 					rng_end = 420.0
 					shadows = true
 				"prop":
-					rng_end = 650.0
+					rng_end = 650.0 if theme.id == "bogaz" else 440.0
 					shadows = true
 				"facade":
 					rng_end = 800.0
@@ -649,7 +675,7 @@ func _commit_chunks() -> void:
 				rng_end = 800.0
 				shadows = false
 			if kind.ends_with(":mid"):
-				rng_end = 780.0
+				rng_end = 620.0
 				shadows = false
 			if kind.ends_with(":far"):
 				rng_end = 0.0

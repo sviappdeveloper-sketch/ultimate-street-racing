@@ -74,6 +74,7 @@ var story := {}          # event id -> stars 1..3
 var chase := {}          # "kacak/3" or "polis/3" -> stars
 var seen := {}           # dialogues and tips already shown
 var first_run := true
+var save_enabled := true  # tests switch it off
 
 func _ready() -> void:
 	load_save()
@@ -102,6 +103,8 @@ func record_key(track_id: String, o: Dictionary) -> String:
 	return "%s/%s/%d/%s" % [track_id, o.mode, o.laps, o.weather]
 
 func save() -> void:
+	if not save_enabled:
+		return
 	var c := ConfigFile.new()
 	for k in settings:
 		c.set_value("settings", k, settings[k])

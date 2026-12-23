@@ -28,7 +28,7 @@ void fragment() {
 	r.y = abs(r.y);
 	float fres = 0.06 + 0.94 * pow(1.0 - clamp(dot(v, n), 0.0, 1.0), 4.0);
 	vec3 deep = deep_col * (1.0 - 0.75 * night);
-	vec3 col = mix(deep, sky_color(r), fres);
+	vec3 col = mix(deep, sky_color(r, TIME), fres);
 	// glittering columns of shore light
 	float az = atan(r.x, r.z) * 75.0;
 	float cell = floor(az);

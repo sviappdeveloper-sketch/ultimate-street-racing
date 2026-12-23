@@ -246,7 +246,7 @@ const THEMES := {
 	"volkan": {"ground": [Color(0.17, 0.14, 0.14), Color(0.27, 0.19, 0.16)], "rock": Color(0.20, 0.15, 0.15), "strata": [Color(0.24, 0.17, 0.16), Color(0.14, 0.11, 0.12), Color(0.34, 0.20, 0.15)],
 		"sea": 8.0, "water": Vector3(0.008, 0.015, 0.03), "house": "polar", "road": Vector3(0.95, 0.9, 0.9), "drift": Color(0.16, 0.11, 0.10), "drift_amt": 0.5,
 		"sky": {"aksam": {"hor_a": Vector3(0.45, 0.10, 0.07), "hor_b": Vector3(1.5, 0.30, 0.03), "low_a": Vector3(0.14, 0.06, 0.09), "mid_col": Vector3(0.05, 0.030, 0.060), "top_col": Vector3(0.012, 0.010, 0.025),
-			"cloud_dark": Vector3(0.03, 0.02, 0.03), "lit_a": Vector3(0.50, 0.10, 0.05), "lit_b": Vector3(1.6, 0.40, 0.08), "fog": Color(0.30, 0.09, 0.08), "fog_d": 0.0011, "sun": Color(1.0, 0.52, 0.30), "amb": Color(0.62, 0.46, 0.52), "fill": Color(1.0, 0.45, 0.22), "fill_e": 0.6, "amb_e": 1.25, "exp": 1.15}},
+			"cloud_dark": Vector3(0.03, 0.02, 0.03), "lit_a": Vector3(0.50, 0.10, 0.05), "lit_b": Vector3(1.6, 0.40, 0.08), "fog": Color(0.30, 0.09, 0.08), "fog_d": 0.0011, "sun": Color(1.0, 0.60, 0.42), "amb": Color(0.52, 0.48, 0.64), "fill": Color(0.95, 0.52, 0.34), "fill_e": 0.45, "amb_e": 1.25, "exp": 1.15}},
 		"horizon": {"kind": "mountains", "col": Color(0.12, 0.07, 0.09), "h": 130.0, "sharp": true}, "landmarks": ["volcano"],
 		"zones": {"coast": {"barrier": "rock", "lamp": "pole", "apron": "ash", "shape": {"hill": 6.0, "up_in": 18.0, "up_out": -6.0, "sea": true, "lava": true},
 			"layers": [[["n:basalt_column"], 8.0, 3.5, 8.0, 0.75, {}], [["n:lava_rock"], 10.0, 12.0, 45.0, 0.7, {"side": -1}], [["n:dead_tree"], 19.0, 4.0, 20.0, 0.6, {}]]}}},
@@ -282,6 +282,31 @@ const THEMES := {
 }
 
 ## Theme with its sky presets ready and zone tables merged over the defaults.
+## Asphalt per theme: [colour multiplier, repair patches 0..1, drift colour, drift amount].
+const ASPHALT := {
+	"istanbul_gunduz": [Vector3(1.02, 0.98, 0.94), 0.8, null, 0.0],
+	"kapadokya": [Vector3(1.30, 1.14, 0.98), 0.3, Color(0.70, 0.52, 0.32), 0.65],
+	"toros": [Vector3(1.10, 1.02, 0.92), 0.45, Color(0.55, 0.42, 0.26), 0.3],
+	"karadeniz": [Vector3(0.82, 0.86, 0.86), 0.5, Color(0.16, 0.22, 0.08), 0.25],
+	"ege": [Vector3(1.16, 1.10, 1.00), 0.75, Color(0.80, 0.70, 0.50), 0.3],
+	"dubai_col": [Vector3(1.38, 1.18, 0.96), 0.0, Color(0.74, 0.50, 0.26), 0.9],
+	"dubai_marina": [Vector3(0.95, 0.95, 1.00), 0.0, null, 0.0],
+	"tokyo": [Vector3(0.80, 0.82, 0.92), 0.25, null, 0.0],
+	"japon_dag": [Vector3(0.90, 0.88, 0.90), 0.2, Color(0.55, 0.20, 0.14), 0.22],
+	"alp": [Vector3(0.90, 0.94, 1.04), 0.15, null, 0.0],
+	"kutup": [Vector3(0.95, 1.02, 1.14), 0.0, null, 0.0],
+	"kanyon": [Vector3(1.28, 1.02, 0.88), 0.2, Color(0.66, 0.30, 0.16), 0.7],
+	"sahra": [Vector3(1.45, 1.22, 0.95), 0.0, Color(0.84, 0.60, 0.30), 1.0],
+	"tropik": [Vector3(1.05, 1.02, 0.96), 0.45, Color(0.86, 0.74, 0.50), 0.45],
+	"volkan": [Vector3(0.62, 0.56, 0.55), 0.2, Color(0.12, 0.08, 0.08), 0.6],
+	"liman": [Vector3(0.88, 0.88, 0.90), 0.9, null, 0.0],
+	"havaalani": [Vector3(1.20, 1.20, 1.22), 0.35, null, 0.0],
+	"ring": [Vector3(0.90, 0.90, 0.92), 0.0, null, 0.0],
+	"ring_gece": [Vector3(0.85, 0.85, 0.95), 0.0, null, 0.0],
+	"metropol": [Vector3(0.95, 0.96, 1.00), 0.35, null, 0.0],
+	"ova": [Vector3(1.14, 1.06, 0.92), 0.6, Color(0.62, 0.50, 0.24), 0.35],
+}
+
 static func get_theme(id: String) -> Dictionary:
 	var src: Dictionary = THEMES.get(id, THEMES.bogaz)
 	var th := src.duplicate(true)
@@ -297,6 +322,13 @@ static func get_theme(id: String) -> Dictionary:
 			else:
 				d[k] = o[k]
 	th.zones = zones
+	if ASPHALT.has(th.id):
+		var a: Array = ASPHALT[th.id]
+		th.road = a[0]
+		th.patches = a[1]
+		if a[2] != null:
+			th.drift = a[2]
+			th.drift_amt = a[3]
 	return th
 
 ## Sky, light and fog of one theme at "gunduz" | "aksam" | "gece".

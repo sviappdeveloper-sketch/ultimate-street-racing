@@ -730,7 +730,7 @@ const CHASE := {
 			"after_lose": [
 				{"who": "cem", "text": "Peri bacaları güzel ama saklanmaya yetmiyor."},
 			]},
-		{"id": "kacak_07", "title": "Peşimdeki Siyahlar", "track": "toros", "weather": "sis", "tod": "gece", "heat": 3, "seconds": 100,
+		{"id": "kacak_07", "title": "Peşimdeki Siyahlar", "track": "toros", "weather": "sis", "tod": "gece", "heat": 3, "seconds": 85,
 			"money": 4200, "xp": 200,
 			"brief": "Toroslar'da hem ekipten hem siyah araçlardan kurtul.",
 			"before": [
@@ -745,9 +745,9 @@ const CHASE := {
 			"after_lose": [
 				{"who": "emre", "text": "Sisin içinde köşeye sıkıştırdılar. Aralarındaki boşluğu kollayacağım."},
 			]},
-		{"id": "kacak_08", "title": "Zarf", "track": "ege", "weather": "acik", "tod": "gunduz", "heat": 3, "seconds": 100,
+		{"id": "kacak_08", "title": "Zarf", "track": "ege", "weather": "acik", "tod": "gunduz", "heat": 3, "seconds": 85,
 			"money": 5000, "xp": 220,
-			"brief": "Kanıtın kopyasını komiser için çay ocağına bırak, 100 saniye kaç.",
+			"brief": "Kanıtın kopyasını komiser için çay ocağına bırak, 85 saniye kaç.",
 			"before": [
 				{"who": "cem", "text": "Komisere mi göndereceksin? Seni kovalayan adama?"},
 				{"who": "emre", "text": "Sisin içinde yanımdan geçip siyahların önünü kesen adama."},
@@ -759,9 +759,9 @@ const CHASE := {
 			"after_lose": [
 				{"who": "cem", "text": "Ocağa varamadan çevirdiler. Sahil yolunu dene."},
 			]},
-		{"id": "kacak_09", "title": "Açık Kanal", "track": "kiyi_ringi", "weather": "acik", "tod": "gece", "heat": 4, "seconds": 110,
+		{"id": "kacak_09", "title": "Açık Kanal", "track": "kiyi_ringi", "weather": "acik", "tod": "gece", "heat": 4, "seconds": 90,
 			"money": 6200, "xp": 260,
-			"brief": "Kıyı Ringi'nde komiserle konuş, 110 saniye yakalanma.",
+			"brief": "Kıyı Ringi'nde komiserle konuş, 90 saniye yakalanma.",
 			"before": [
 				{"who": "yalcin", "text": "Emre, teslim ol. Sana söz, dinleyeceğim."},
 				{"who": "emre", "text": "Dinleyin o zaman. Teslim olursam kapı kayıtları yarın silinir."},
@@ -776,9 +776,9 @@ const CHASE := {
 			"after_lose": [
 				{"who": "emre", "text": "Yakalandım say. Kanıt olmadan hiçbir söz yetmez."},
 			]},
-		{"id": "kacak_10", "title": "Kargo Saati", "track": "pist34", "weather": "sis", "tod": "gece", "heat": 4, "seconds": 120,
+		{"id": "kacak_10", "title": "Kargo Saati", "track": "pist34", "weather": "sis", "tod": "gece", "heat": 4, "seconds": 95,
 			"money": 7500, "xp": 300,
-			"brief": "Uçağa yüklenen kasayı görüntüle, 120 saniye kaç.",
+			"brief": "Uçağa yüklenen kasayı görüntüle, 95 saniye kaç.",
 			"before": [
 				{"who": "cem", "text": "Sikkeler bu gece kargoyla yurt dışına. Kasa mühürlü, kâğıtlar temiz."},
 				{"who": "emre", "text": "Kâğıdı Sarp hazırladıysa fazla temizdir."},
@@ -790,9 +790,9 @@ const CHASE := {
 			"after_lose": [
 				{"who": "cem", "text": "Pistte sis var ama siren sesi net. Bir daha."},
 			]},
-		{"id": "kacak_11", "title": "Aynı Rıhtım", "track": "konteyner", "weather": "yagmur", "tod": "gece", "heat": 4, "seconds": 130,
+		{"id": "kacak_11", "title": "Aynı Rıhtım", "track": "konteyner", "weather": "yagmur", "tod": "gece", "heat": 4, "seconds": 95,
 			"money": 9000, "xp": 340,
-			"brief": "Depodan kapı kayıtlarını al, 130 saniye kaç.",
+			"brief": "Depodan kapı kayıtlarını al, 95 saniye kaç.",
 			"before": [
 				{"who": "emre", "text": "Her şey burada başladı. Kapı kayıt kutusu hâlâ depoda."},
 				{"who": "yalcin", "text": "Kapıdayım. Resmen seni görmedim. Ekiplerin de haberi yok."},
@@ -805,9 +805,9 @@ const CHASE := {
 			"after_lose": [
 				{"who": "yalcin", "text": "Ekipler senden önce davrandı. Yeniden; vinçlerin solundan."},
 			]},
-		{"id": "kacak_12", "title": "Gün Doğarken", "track": "bogaz", "weather": "acik", "tod": "gunduz", "heat": 5, "seconds": 150,
+		{"id": "kacak_12", "title": "Gün Doğarken", "track": "bogaz", "weather": "acik", "tod": "gunduz", "heat": 5, "seconds": 105,
 			"money": 12000, "xp": 450,
-			"brief": "Son teslimat: kayıtları adliyeye götür, 150 saniye.",
+			"brief": "Son teslimat: kayıtları adliyeye götür, 105 saniye.",
 			"before": [
 				{"who": "yalcin", "text": "Yakalama kararı saat dokuza kadar geçerli. O saate dek her ekip peşinde."},
 				{"who": "emre", "text": "Siz?"},
