@@ -1,0 +1,79 @@
+class_name AiDriver
+extends RefCounted
+## Produces the same CarInput a human would. The AI never cheats the physics.
+
+var sim: CarSim
+var skill := 0.95
+var pace := 1.0          # soft catch-up factor, set by the race
+var inp := CarInput.new()
+var _rng := RandomNumberGenerator.new()
+var _bias := 0.0
+var _bias_t := 0.0
+var _avoid := 0.0
+var _nitro := false
+
+func setup(s: CarSim, sk: float, rng_seed: int) -> void:
+	sim = s
+	skill = sk
+	_rng.seed = rng_seed
+	_bias = _rng.randf_range(-1.5, 1.5)
+
+func tick(cars: Array[CarSim], dt: float) -> CarInput:
+	var t := sim.track
+	var v := maxf(sim.vel.length(), 1.0)
+	_bias_t -= dt
+	if _bias_t <= 0.0:
+		_bias_t = _rng.randf_range(2.0, 5.0)
+		_bias = _rng.randf_range(-1.8, 1.8)
+	# steer round slower cars ahead
+	var want := 0.0
+	for c in cars:
+		if c == sim:
+			continue
+		var gap := c.progress - sim.progress
+		var close := v - c.vel.length()
+		if gap > 0.0 and gap < 9.0 + maxf(close, 0.0) * 1.6 and absf(c.lateral - sim.lateral) < 2.7 and close > -1.5:
+			var room_r := t.half_width(c.s) - c.lateral
+			var room_l := t.half_width(c.s) + c.lateral
+			want = (c.lateral + 3.0 if room_r > room_l else c.lateral - 3.0) - sim.lateral
+	_avoid = lerpf(_avoid, want, 1.0 - exp(-4.0 * dt))
+	# pure pursuit towards the racing line
+	var look := 9.0 + v * 0.34
+	var i := int(t.wrap_s(sim.s + look) / t.step_len()) % t.count
+	var lim := t.hw[i] - 1.9
+	var lat := clampf(t.ideal[i] * 0.8 + _bias + _avoid, -lim, lim)
+	var target := t.pos[i] + t.right[i] * lat
+	var to := target - sim.pos
+	var want_yaw := atan2(-to.x, -to.z)
+	var err := wrapf(want_yaw - sim.yaw, -PI, PI)
+	inp.steer = clampf(-err * 5.0, -1.0, 1.0)
+	# slowest corner ahead that we must already brake for
+	var cap := sim.vmax * 2.0
+	var tightest := 0.0
+	var d := 0.0
+	while d < 40.0 + v * 1.7:
+		var k := absf(t.curv[int(t.wrap_s(sim.s + d) / t.step_len()) % t.count])
+		tightest = maxf(tightest, k)
+		var vc := corner_speed(k) * skill * pace
+		cap = minf(cap, sqrt(vc * vc + 2.0 * 24.0 * maxf(d - 6.0, 0.0)))
+		d += 8.0
+	inp.throttle = 1.0 if v < cap else 0.0
+	inp.brake = clampf((v - cap - 1.5) * 0.25, 0.0, 1.0)
+	if inp.brake > 0.28:
+		inp.brake = inp.brake if absf(inp.steer) < 0.35 else 0.28  # do not start drifts by accident
+	if v > sim.vmax * skill * pace and not _nitro:
+		inp.throttle = 0.35
+	if _nitro:
+		_nitro = sim.nitro > 3.0 and tightest < 0.0085
+	else:
+		_nitro = sim.nitro > 55.0 and tightest < 0.004 and v > 25.0
+	inp.nitro = _nitro
+	return inp
+
+## Highest speed at which the steering can still follow curvature k.
+func corner_speed(k: float) -> float:
+	if k < 0.0015:
+		return 200.0
+	# yaw rate available: lerp(1.7, 0.52, v / 85) * handling * margin = v * k
+	var m := sim.handling * 0.86
+	return 1.7 * m / (k + (1.7 - 0.52) * m / 85.0)

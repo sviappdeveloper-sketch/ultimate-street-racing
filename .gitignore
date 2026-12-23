@@ -1,0 +1,7 @@
+keystore/
+builds/*
+!builds/.gdignore
+.godot/
+*.tmp
+__pycache__/
+shots/
