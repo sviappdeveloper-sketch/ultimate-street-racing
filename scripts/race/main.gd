@@ -1,6 +1,8 @@
 extends Node
 ## Application flow: loading -> menu with showroom -> race -> results.
 
+const TEST_BUILD := true   # shows the frame rate so testers can report it
+
 var track: TrackData
 var world: TrackWorld
 var race: Race
@@ -13,6 +15,8 @@ var fade: ColorRect
 var _angle := 0.6
 var _spot: Transform3D
 var _busy := false
+var _fps: Label
+var _fps_t := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -24,6 +28,7 @@ func _ready() -> void:
 	fade.color = Color(0.02, 0.025, 0.05)
 	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fade.theme = UiTheme.theme()
 	overlay.add_child(fade)
 	var l := Label.new()
 	l.text = "Yükleniyor…"
@@ -32,6 +37,15 @@ func _ready() -> void:
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.add_theme_font_size_override("font_size", 30)
 	fade.add_child(l)
+	if TEST_BUILD:
+		_fps = Label.new()
+		_fps.theme = UiTheme.theme()
+		_fps.add_theme_font_size_override("font_size", 16)
+		_fps.modulate = Color(1, 1, 1, 0.55)
+		_fps.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 1)
+		_fps.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_fps.position.x += 260.0
+		overlay.add_child(_fps)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	track = TrackData.create(TrackDefs.get_def("bogaz"))
@@ -73,12 +87,17 @@ func open_menu() -> void:
 	_fade_in()
 
 func _process(dt: float) -> void:
+	_fps_t -= dt
+	if _fps and _fps_t <= 0.0:
+		_fps_t = 0.5
+		_fps.text = "%d FPS  ·  çözünürlük %%%d" % [Engine.get_frames_per_second(), int(get_tree().root.scaling_3d_scale * 100.0)]
 	if is_instance_valid(show_cam):
 		_angle += dt * 0.10
 		var base := atan2(-_spot.basis.z.x, -_spot.basis.z.z)
 		var a := base + 0.75 + sin(_angle) * 0.45
-		show_cam.orbit(_spot.origin, a, 6.3, 1.25, 42.0)
-		show_cam.h_offset = -0.9
+		show_cam.orbit(_spot.origin, a, 7.0, 1.2, 42.0)
+		show_cam.h_offset = -0.75
+		show_cam.v_offset = -0.55
 
 func start_race() -> void:
 	if _busy:
@@ -92,6 +111,7 @@ func start_race() -> void:
 	race.setup(track, world, Game.paint_color(), Game.settings.player)
 	race.pause_requested.connect(pause)
 	race.finished.connect(_on_finished)
+	Quality.adaptive = OS.has_feature("mobile")
 	Sfx.music("race")
 	_busy = false
 	_fade_in()
@@ -142,4 +162,5 @@ func _notification(what: int) -> void:
 		if OS.has_feature("mobile"):
 			pause()
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and race == null and is_instance_valid(menu):
-		get_tree().quit()
+		if not menu.handle_back():
+			get_tree().quit()

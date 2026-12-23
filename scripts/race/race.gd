@@ -24,7 +24,7 @@ var _prev: Array = []
 var _curr: Array = []
 
 var state := "intro"
-var position := 4
+var race_position := 4
 var total := 4
 var lap := 1
 var laps := 2
@@ -235,7 +235,7 @@ func _update_order() -> void:
 	for k in ids.size():
 		var i: int = ids[k]
 		if cars[i] == player and state != "finished":
-			position = k + 1
+			race_position = k + 1
 		out.append({"name": infos[i].name, "color": infos[i].color, "is_player": infos[i].is_player,
 			"gap": (lead - cars[i].progress) / maxf(cars[i].vel.length(), 20.0), "progress": cars[i].progress})
 	standings = out
@@ -248,7 +248,7 @@ func _player_finished() -> void:
 	var ai := AiDriver.new()
 	ai.setup(player, 0.8, 7)
 	drivers[cars.size() - 1] = ai
-	Sfx.play("win" if position == 1 else "lose")
+	Sfx.play("win" if race_position == 1 else "lose")
 
 ## Rivals still on the road finish for real: their simulation just runs faster than real time.
 func _settle(dt: float) -> void:
@@ -282,9 +282,9 @@ func _settle(dt: float) -> void:
 		rows.append({"pos": k + 1, "name": infos[i].name, "color": infos[i].color, "is_player": infos[i].is_player,
 			"time": _finish[i], "best_lap": _best_lap[i]})
 		if i == pi:
-			position = k + 1
+			race_position = k + 1
 	Game.stats.races += 1
-	if position == 1:
+	if race_position == 1:
 		Game.stats.wins += 1
 	Game.save()
 	finished.emit(rows, {"track": track.title, "new_record": rec})
