@@ -5,3 +5,4 @@ builds/*
 *.tmp
 __pycache__/
 shots/
+tools/keys/
