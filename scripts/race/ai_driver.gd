@@ -10,7 +10,11 @@ var _rng := RandomNumberGenerator.new()
 var _bias := 0.0
 var _bias_t := 0.0
 var _avoid := 0.0
+var perfect := 0.3       # chance of a perfect nitro
+var lane := 0.0          # easy driving: lateral wish in metres, replaces the random wander
+var use_lane := false
 var _nitro := false
+var _perfect_at := 99.0
 
 func setup(s: CarSim, sk: float, rng_seed: int) -> void:
 	sim = s
@@ -22,7 +26,9 @@ func tick(cars: Array[CarSim], dt: float) -> CarInput:
 	var t := sim.track
 	var v := maxf(sim.vel.length(), 1.0)
 	_bias_t -= dt
-	if _bias_t <= 0.0:
+	if use_lane:
+		_bias = lane
+	elif _bias_t <= 0.0:
 		_bias_t = _rng.randf_range(2.0, 5.0)
 		_bias = _rng.randf_range(-1.8, 1.8)
 	# steer round slower cars ahead
@@ -41,7 +47,7 @@ func tick(cars: Array[CarSim], dt: float) -> CarInput:
 	var look := 9.0 + v * 0.34
 	var i := int(t.wrap_s(sim.s + look) / t.step_len()) % t.count
 	var lim := t.hw[i] - 1.9
-	var lat := clampf(t.ideal[i] * 0.8 + _bias + _avoid, -lim, lim)
+	var lat := clampf(t.ideal[i] * (0.35 if use_lane else 0.8) + _bias + _avoid, -lim, lim)
 	var target := t.pos[i] + t.right[i] * lat
 	var to := target - sim.pos
 	var want_yaw := atan2(-to.x, -to.z)
@@ -61,13 +67,17 @@ func tick(cars: Array[CarSim], dt: float) -> CarInput:
 	inp.brake = clampf((v - cap - 1.5) * 0.25, 0.0, 1.0)
 	if inp.brake > 0.28:
 		inp.brake = inp.brake if absf(inp.steer) < 0.35 else 0.28  # do not start drifts by accident
-	if v > sim.vmax * skill * pace and not _nitro:
+	if v > sim.vmax * skill * pace and not sim.nitro_on:
 		inp.throttle = 0.35
-	if _nitro:
-		_nitro = sim.nitro > 3.0 and tightest < 0.0085
-	else:
-		_nitro = sim.nitro > 55.0 and tightest < 0.004 and v > 25.0
-	inp.nitro = _nitro
+	# tap to start, sometimes a well-timed second tap
+	inp.nitro = false
+	if sim.nitro_level == 0:
+		if sim.nitro > 55.0 and tightest < 0.004 and v > 25.0:
+			inp.nitro = not _nitro
+			_perfect_at = _rng.randf_range(0.7, 0.9) if _rng.randf() < perfect else 99.0
+	elif sim.nitro_t > _perfect_at and not sim.nitro_locked:
+		inp.nitro = not _nitro
+	_nitro = inp.nitro
 	return inp
 
 ## Highest speed at which the steering can still follow curvature k.

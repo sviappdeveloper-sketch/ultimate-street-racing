@@ -17,6 +17,8 @@ var up := PackedVector3Array()
 var hw := PackedFloat32Array()     # half width of drivable road
 var curv := PackedFloat32Array()   # signed curvature 1/m, + = right turn
 var ideal := PackedFloat32Array()  # racing line lateral offset
+var ramps: Array = []              # [{s, lat, width, len, h, roll}]  s = start of the ramp in metres, roll -1/0/1
+var bottles: Array = []            # [{s, lat}] nitro pick-ups
 var zones: Array = []              # [{name, from, to}] with from/to in metres
 
 static func create(def: Dictionary) -> TrackData:
@@ -27,7 +29,26 @@ static func create(def: Dictionary) -> TrackData:
 	t._build(def.points)
 	for z in def.get("zones", []):
 		t.zones.append({"name": z[0], "from": z[1] * t.length, "to": z[2] * t.length})
+	for r in def.get("ramps", []):
+		t.ramps.append({"s": r[0] * t.length, "lat": r[1], "width": r[2], "len": r[3], "h": r[4], "roll": r[5]})
+	for b in def.get("bottles", []):
+		t.bottles.append({"s": b[0] * t.length, "lat": b[1]})
 	return t
+
+## Index of the ramp under a point, or -1.
+func ramp_at(s: float, lateral: float) -> int:
+	for i in ramps.size():
+		var r: Dictionary = ramps[i]
+		if s >= r.s and s < r.s + r.len and absf(lateral - r.lat) < r.width * 0.5:
+			return i
+	return -1
+
+## Ramp surface height above the road. Profile: h * u^1.6, u = 0..1 along the ramp.
+func ramp_height(s: float, lateral: float) -> float:
+	var i := ramp_at(s, lateral)
+	if i < 0:
+		return 0.0
+	return ramps[i].h * pow((s - ramps[i].s) / ramps[i].len, 1.6)
 
 static func _cr(a: float, b: float, c: float, d: float, u: float) -> float:
 	return 0.5 * ((2.0 * b) + (c - a) * u + (2.0 * a - 5.0 * b + 4.0 * c - d) * u * u + (3.0 * b - a - 3.0 * c + d) * u * u * u)
