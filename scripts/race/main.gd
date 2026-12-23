@@ -12,11 +12,14 @@ var show_car: CarVisual
 var show_cam: ChaseCamera
 var overlay: CanvasLayer
 var fade: ColorRect
+var _load_label: Label
+var _garage := false
 var _angle := 0.6
 var _spot: Transform3D
 var net: NetClient
 var _net_pause: Node
 var mp: Node            # MultiplayerScreen
+var _last_opts := {}
 var _busy := false
 var _fps: Label
 var _fps_t := 0.0
@@ -51,18 +54,51 @@ func _ready() -> void:
 		overlay.add_child(_fps)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	track = TrackData.create(TrackDefs.get_def("bogaz"))
-	world = TrackWorld.new()
-	world.process_mode = Node.PROCESS_MODE_PAUSABLE
-	add_child(world)
-	world.build(track)
-	l.queue_free()
+	_load_label = l
+	_load_track("bogaz")
+	l.visible = false
 	net = NetClient.new()
 	add_child(net)
 	net.race_starting.connect(_start_net_race)
 	net.state_changed.connect(_on_net_state)
 	net.failed.connect(_on_net_failed)
 	open_menu()
+
+const TIPS := [
+	"Nitroya ikinci kez tam zamanında basarsan TAM NİTRO olur.",
+	"Depo doluyken nitroya hızlıca iki kez bas: FIRTINA.",
+	"Virajda frene kısa dokun, araba drifte girsin. Drift nitro doldurur.",
+	"Düz giderken frene iki kez dokun: araba kendi etrafında döner.",
+	"Mor rampalar arabayı havada çevirir, temiz inersen nitro kazanırsın.",
+	"Trafikteki araçların dibinden geçersen nitro kazanırsın.",
+	"Güçlü nitroyla rakibe çarparsan onu devirirsin.",
+	"Çivi şeridine basan araç üç saniye yavaşlar. Kalkan onu durdurur.",
+]
+
+## Builds another track only when it is really needed. The old one is freed first to save memory.
+func _load_track(id: String) -> void:
+	if track != null and track.id == id and is_instance_valid(world):
+		return
+	if is_instance_valid(world):
+		remove_child(world)
+		world.free()
+	track = TrackData.create(TrackDefs.get_def(id))
+	world = TrackWorld.new()
+	world.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(world)
+	world.build(track)
+
+## Loading screen with the name of the track and a tip, then the build itself.
+func _travel(id: String) -> void:
+	if track.id == id:
+		return
+	_load_label.text = "%s\n\n%s" % [TrackDefs.get_def(id).title, TIPS[randi() % TIPS.size()]]
+	_load_label.visible = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_load_track(id)
+	_load_label.visible = false
 
 func _fade_out() -> void:
 	var t := create_tween()
@@ -77,11 +113,13 @@ func open_menu() -> void:
 	# park the car on the coast road, turned slightly towards the camera
 	showroom = Node3D.new()
 	add_child(showroom)
-	world.set_conditions("acik", "aksam")
-	_spot = track.frame(track.length * 0.80, 0.0)
+	var home: Dictionary = TrackDefs.get_def(track.id)
+	world.set_conditions("acik", home.get("tod", "aksam"))
+	_spot = track.frame(_show_place(), 0.0)
 	show_car = CarVisual.new()
 	showroom.add_child(show_car)
-	show_car.setup(Game.paint_color(), true)
+	_garage = false
+	show_car.call("setup_car", Game.my_look(), true)
 	show_car.set_showroom(true)
 	show_car.set_headlights(true)
 	show_car.global_transform = _spot
@@ -90,12 +128,31 @@ func open_menu() -> void:
 	show_cam.current = true
 	menu = MainMenu.new()
 	add_child(menu)
-	menu.play_pressed.connect(start_race)
+	menu.start_race.connect(start_race)
+	menu.look_changed.connect(func(_a = null) -> void:
+		if is_instance_valid(show_car):
+			show_car.call("set_look", menu.preview_look()))
+	menu.garage.connect(func(on: bool) -> void: _garage = on)
 	if menu.has_signal("multiplayer_pressed"):
 		menu.connect("multiplayer_pressed", open_multiplayer)
-	menu.paint_changed.connect(func(_a = null) -> void: show_car.set_paint(Game.paint_color()))
 	Sfx.music("menu")
 	_fade_in()
+
+## A straight, open stretch for the showroom, never inside a tunnel.
+func _show_place() -> float:
+	var best := 0.0
+	var bk := 9.0
+	for i in range(0, track.count, 12):
+		var s := i * track.step_len()
+		if track.zone_at(s) in ["tunnel", "bridge"] or s < 60.0 or s > track.length - 60.0:
+			continue
+		var k := 0.0
+		for j in range(-12, 13, 4):
+			k = maxf(k, absf(track.curv[posmod(i + j, track.count)]))
+		if k < bk:
+			bk = k
+			best = s
+	return track.length * 0.80 if track.id == "bogaz" else best
 
 func _process(dt: float) -> void:
 	_fps_t -= dt
@@ -106,27 +163,40 @@ func _process(dt: float) -> void:
 		_angle += dt * 0.10
 		var base := atan2(-_spot.basis.z.x, -_spot.basis.z.z)
 		var a := base + 0.75 + sin(_angle) * 0.45
-		show_cam.orbit(_spot.origin, a, 7.0, 1.2, 42.0)
-		show_cam.h_offset = -0.75
-		show_cam.v_offset = -0.55
+		show_cam.orbit(_spot.origin, a, 6.4 if _garage else 7.0, 1.2, 42.0)
+		show_cam.h_offset = lerpf(show_cam.h_offset, -1.35 if _garage else -0.75, 1.0)
+		show_cam.v_offset = -0.35 if _garage else -0.55
 
-func start_race() -> void:
+func start_race(o: Dictionary = {}) -> void:
 	if _busy:
 		return
 	_busy = true
+	if o.is_empty():
+		o = _last_opts if not _last_opts.is_empty() else Game.race_opts.duplicate()
+	_last_opts = o.duplicate(true)
+	get_tree().paused = false
 	await _fade_out()
 	_clear()
-	world.set_conditions(Game.race_opts.weather, Game.race_opts.tod)
+	await _travel(o.get("track", "bogaz"))
+	world.set_conditions(o.get("weather", "acik"), o.get("tod", "aksam"))
 	race = Race.new()
 	race.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(race)
-	race.setup(track, world, Game.paint_color(), Game.settings.player, Game.race_opts)
+	race.setup(track, world, Game.paint_color(), Game.settings.player, o)
 	race.pause_requested.connect(pause)
 	race.finished.connect(_on_finished)
 	Quality.adaptive = OS.has_feature("mobile")
-	Sfx.music("race")
+	Sfx.music(_race_music(o))
 	_busy = false
 	_fade_in()
+
+func _race_music(o: Dictionary) -> String:
+	match str(o.get("mode", "")):
+		"kacak", "polis":
+			return "chase"
+		"serbest":
+			return "free"
+	return ["race", "race2"][randi() % 2]
 
 func open_multiplayer() -> void:
 	if is_instance_valid(mp):
@@ -151,6 +221,7 @@ func _start_net_race(msg: Dictionary) -> void:
 	await _fade_out()
 	_clear()
 	var o := NetConfig.clean_opts(msg.opts)
+	await _travel(o.track)
 	world.set_conditions(o.weather, o.tod)
 	net.in_race = true
 	race = Race.new()
@@ -201,6 +272,8 @@ func pause() -> void:
 	p.quit.connect(func() -> void:
 		get_tree().paused = false
 		p.queue_free()
+		if race != null and race.mode == "serbest":
+			race.end_free_ride()
 		_to_menu())
 
 ## Online the race goes on while the menu is open.
@@ -237,7 +310,8 @@ func _on_finished(rows: Array, info: Dictionary) -> void:
 			net.leave()
 			_to_menu())
 		return
-	r.again.connect(start_race)
+	r.again.connect(func() -> void: start_race())
+	r.next_event.connect(func(o: Dictionary) -> void: start_race(o))
 	r.menu.connect(_to_menu)
 
 func _clear() -> void:

@@ -1,23 +1,90 @@
 shader_type spatial;
 #include "res://assets/cars/car_env.gdshaderinc"
 uniform vec3 paint : source_color = vec3(0.02, 0.3, 1.0);
+uniform vec3 paint2 : source_color = vec3(0.9, 0.9, 0.92);   // stripe colour
+uniform int stripe = 0;          // 0 none, 1 twin, 2 offset, 3 side sweep, 4 nose chevrons, 5 two tone
+uniform float damage : hint_range(0.0, 1.0) = 0.0;
 uniform float gloss = 1.0;
 varying vec3 wpos;
+varying vec3 lpos;
+varying vec3 lnrm;
+
+float h3(vec3 p) {
+	return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+}
+
+float vnoise(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y),
+		mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+
+float band(float v, float c, float w) {
+	float aa = fwidth(v) + 0.0005;
+	return 1.0 - smoothstep(w - aa, w + aa, abs(v - c));
+}
+
+float stripes(vec3 p, vec3 n) {
+	if (stripe == 1) {
+		return max(band(abs(p.x), 0.175, 0.095), band(abs(p.x), 0.31, 0.018));
+	} else if (stripe == 2) {
+		return max(band(p.x, -0.45, 0.155), band(p.x, -0.21, 0.022));
+	} else if (stripe == 3) {
+		float side = smoothstep(0.35, 0.6, abs(n.x));
+		float v = p.y - (0.46 + (p.z + 2.3) * 0.065);
+		return max(band(v, 0.0, 0.075), band(v, 0.125, 0.020)) * side;
+	} else if (stripe == 4) {
+		float v = -p.z - abs(p.x) * 0.95;
+		return max(band(v, 0.95, 0.14), band(v, 0.55, 0.07)) * step(p.z, 0.0);
+	} else if (stripe == 5) {
+		float aa = fwidth(p.y) + 0.0005;
+		float low = 1.0 - smoothstep(0.43 - aa, 0.43 + aa, p.y);
+		float roof = smoothstep(1.0 - aa, 1.0 + aa, p.y + p.z * 0.02);
+		return max(max(low, roof), band(p.y, 0.475, 0.012));
+	}
+	return 0.0;
+}
 
 void vertex() {
+	if (damage > 0.001) {
+		// dents: push panels towards the middle of the car (position only, so seams stay closed)
+		float d = smoothstep(0.52, 0.86, vnoise(VERTEX * 3.1)) * damage;
+		vec3 to_axis = normalize(vec3(-VERTEX.x, (0.6 - VERTEX.y) * 0.5, -VERTEX.z * 0.12) + vec3(0.0001));
+		VERTEX += to_axis * d * 0.085;
+	}
+	lpos = VERTEX;
+	lnrm = NORMAL;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
-	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	vec3 nv = NORMAL;
+	float dent = 0.0;
+	if (damage > 0.001) {
+		dent = smoothstep(0.52, 0.86, vnoise(lpos * 3.1)) * damage;
+		vec3 j = vec3(vnoise(lpos * 9.0), vnoise(lpos * 9.0 + 17.0), vnoise(lpos * 9.0 + 41.0)) - 0.5;
+		nv = normalize(NORMAL + (VIEW_MATRIX * vec4(j, 0.0)).xyz * dent * 1.3);
+	}
+	vec3 n = normalize((INV_VIEW_MATRIX * vec4(nv, 0.0)).xyz);
 	vec3 v = normalize(wpos - CAMERA_POSITION_WORLD);
 	vec3 r = reflect(v, n);
 	float ndv = clamp(-dot(v, n), 0.0, 1.0);
 	float f = 0.05 + 0.95 * pow(1.0 - ndv, 6.0);
 	vec3 e = fake_env(r, wpos);
-	float lum = dot(paint, vec3(0.299, 0.587, 0.114));
+	vec3 col = stripe > 0 ? mix(paint, paint2, stripes(lpos, normalize(lnrm))) : paint;
+	float gl = gloss;
+	if (damage > 0.001) {
+		float grime = smoothstep(0.35, 0.8, vnoise(lpos * 2.2) * 0.6 + vnoise(lpos * 11.0) * 0.4 + (0.55 - lpos.y) * 0.25) * damage;
+		float scratch = step(0.80, vnoise(vec3(lpos.x * 4.0, lpos.y * 55.0, lpos.z * 5.0))) * smoothstep(0.55, 0.7, vnoise(lpos * 2.7 + 5.0)) * damage;
+		col = mix(col, vec3(0.045, 0.036, 0.028), clamp(grime * 0.95 + dent * 0.35, 0.0, 0.9));
+		col = mix(col, vec3(0.42, 0.43, 0.45), scratch * 0.85);
+		gl *= 1.0 - clamp(grime + damage * 0.3, 0.0, 0.85);
+	}
+	float lum = dot(col, vec3(0.299, 0.587, 0.114));
 	// metallic base: darker at grazing angles; pale paints are held back so that highlights still have room
-	vec3 base = paint * mix(0.60, 1.10, ndv) * mix(1.0, 0.66, smoothstep(0.35, 0.8, lum));
+	vec3 base = col * mix(0.60, 1.10, ndv) * mix(1.0, 0.66, smoothstep(0.35, 0.8, lum));
 	// panels that mirror the road are darker than panels that mirror the sky: this is what gives the shape
 	float mirrored_sky = smoothstep(-0.30, 0.22, r.y);
 	base *= mix(0.42, 1.0, mirrored_sky);
@@ -27,12 +94,12 @@ void fragment() {
 		+ vec3(0.75, 0.80, 1.0) * line * mix(0.14, 0.05, smoothstep(0.0, 0.6, lum));
 	float up = n.y * 0.5 + 0.5;
 	vec3 amb = mix(vec3(0.20, 0.15, 0.20), vec3(0.55, 0.60, 0.95), up);
+	// neutral mid paints (grey) need their own lift or they read as black in the dusk
+	base += col * 0.9 * smoothstep(0.025, 0.06, lum) * (1.0 - smoothstep(0.10, 0.2, lum));
+	NORMAL = nv;
 	ALBEDO = base * 0.72;
 	METALLIC = 0.0;
 	ROUGHNESS = 0.42;
 	SPECULAR = 0.2;
-	// neutral mid paints (grey) need their own lift or they read as black in the dusk
-	base += paint * 0.9 * smoothstep(0.025, 0.06, lum) * (1.0 - smoothstep(0.10, 0.2, lum));
-	ALBEDO = base * 0.72;
-	EMISSION = base * amb * 0.07 + paint * e * 0.20 * mix(0.5, 1.0, mirrored_sky) + (e * f * 0.4 + coat) * gloss;
+	EMISSION = base * amb * 0.07 + col * e * 0.20 * mix(0.5, 1.0, mirrored_sky) + (e * f * 0.4 + coat) * gl;
 }

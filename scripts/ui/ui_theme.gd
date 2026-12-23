@@ -16,6 +16,9 @@ const SKEW := 0.2   # horizontal shift per pixel of height
 const CYAN := Color(0.25, 0.88, 1.0)
 const VIOLET := Color(0.71, 0.48, 1.0)
 const GOOD := Color(0.36, 0.86, 0.45)
+# police colours: chase screens only
+const COP_RED := Color(0.91, 0.17, 0.2)
+const COP_BLUE := Color(0.18, 0.44, 0.98)
 
 static var _cache := {}
 static var _theme: Theme
@@ -96,6 +99,12 @@ static func theme() -> Theme:
 	t.set_type_variation("Segment", "Button")
 	_button(t, "Segment", box(Color(1, 1, 1, 0.07), SKEW, LINE, 0, 2), box(Color(1, 1, 1, 0.13), SKEW, LINE, 0, 2),
 		box(ACCENT, SKEW), MUTED, INK, 28)
+	# many choices share a row: segments keep their text margins small
+	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var seg := t.get_stylebox(st, "Segment").duplicate() as StyleBox
+		seg.content_margin_left = 10
+		seg.content_margin_right = 10
+		t.set_stylebox(st, "Segment", seg)
 	for st in ["normal", "focus", "read_only"]:
 		var le := box(Color(1, 1, 1, 0.08), 0.0, ACCENT if st == "focus" else LINE, 0, 3)
 		if st == "focus":
@@ -216,3 +225,56 @@ static func sfx(name: String) -> void:
 ## Uppercase with the Turkish dotted and dotless i.
 static func upper(s: String) -> String:
 	return s.replace("i", "İ").replace("ı", "I").to_upper()
+
+## 12500 -> "12.500"
+static func num(n: float) -> String:
+	var v := str(absi(int(round(n))))
+	var out := ""
+	while v.length() > 3:
+		out = "." + v.right(3) + out
+		v = v.left(-3)
+	return ("-" if n < -0.5 else "") + v + out
+
+static func star(ci: CanvasItem, c: Vector2, r: float, col: Color, edge := Color(0, 0, 0, 0.6)) -> void:
+	var p := PackedVector2Array()
+	for i in 10:
+		p.append(c + Vector2.from_angle(-PI * 0.5 + i * PI / 5.0) * (r if i % 2 == 0 else r * 0.46))
+	ci.draw_colored_polygon(p, col)
+	p.append(p[0])
+	ci.draw_polyline(p, edge, maxf(1.0, r * 0.09), true)
+
+## A row of `of` stars centred on c, `n` of them lit.
+static func stars(ci: CanvasItem, c: Vector2, n: int, of: int, r: float, col := ACCENT) -> void:
+	for i in of:
+		star(ci, c + Vector2((i - (of - 1) * 0.5) * r * 2.15, 0), r, col if i < n else Color(0.2, 0.22, 0.32))
+
+## The game's money sign: an amber coin. Never a real currency symbol.
+static func coin(ci: CanvasItem, c: Vector2, r: float) -> void:
+	ci.draw_circle(c, r, ACCENT)
+	ci.draw_arc(c, r * 0.68, 0, TAU, 24, Color(0.55, 0.33, 0.0), r * 0.14, true)
+	ci.draw_colored_polygon(PackedVector2Array([c + Vector2(r * 0.12, -r * 0.46), c + Vector2(-r * 0.24, r * 0.08),
+		c + Vector2(0, r * 0.08), c + Vector2(-r * 0.12, r * 0.46), c + Vector2(r * 0.26, -r * 0.1), c + Vector2(r * 0.02, -r * 0.1)]), INK)
+
+static func lock(ci: CanvasItem, c: Vector2, r: float, col := MUTED) -> void:
+	ci.draw_arc(c + Vector2(0, -r * 0.25), r * 0.45, PI, TAU, 16, col, r * 0.2, true)
+	ci.draw_line(c + Vector2(-r * 0.45, -r * 0.27), c + Vector2(-r * 0.45, 0), col, r * 0.2)
+	ci.draw_line(c + Vector2(r * 0.45, -r * 0.27), c + Vector2(r * 0.45, 0), col, r * 0.2)
+	ci.draw_rect(Rect2(c.x - r * 0.72, c.y - r * 0.05, r * 1.44, r), col)
+
+## Small helmeted head in profile, facing right. Used for drivers in lists and maps.
+static func helmet(ci: CanvasItem, c: Vector2, r: float, col: Color, accent := ACCENT) -> void:
+	var p := PackedVector2Array()
+	for i in 25:
+		p.append(c + Vector2.from_angle(lerpf(PI * 0.75, PI * 2.12, i / 24.0)) * r)
+	p.append(c + Vector2(r * 0.98, r * 0.62))
+	p.append(c + Vector2(r * 0.35, r * 0.86))
+	ci.draw_colored_polygon(p, col)
+	ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.1, -r * 0.24), c + Vector2(r * 0.93, -r * 0.3),
+		c + Vector2(r * 1.0, r * 0.2), c + Vector2(r * 0.12, r * 0.24)]), INK)
+	ci.draw_line(c + Vector2(r * 0.14, -r * 0.14), c + Vector2(r * 0.8, -r * 0.18), Color(1, 1, 1, 0.55), maxf(1.0, r * 0.08), true)
+	ci.draw_arc(c, r * 0.72, PI * 1.08, PI * 1.62, 16, accent, maxf(2.0, r * 0.16), true)
+
+## Draws wrapped text and returns the height used.
+static func paragraph(ci: CanvasItem, p: Vector2, s: String, size: int, col: Color, f: Font, width: float, lines := 3) -> float:
+	ci.draw_multiline_string(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, width, size, lines, col)
+	return minf(f.get_multiline_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, width, size).y, f.get_height(size) * lines)

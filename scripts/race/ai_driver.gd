@@ -13,6 +13,9 @@ var _avoid := 0.0
 var perfect := 0.3       # chance of a perfect nitro
 var lane := 0.0          # easy driving: lateral wish in metres, replaces the random wander
 var use_lane := false
+var core: RaceCore       # optional: sees traffic, strips and road blocks
+var hunt: CarSim         # police: the car to chase and ram
+var _skill_t := 6.0
 var _nitro := false
 var _perfect_at := 99.0
 var _drive_t := 0.0
@@ -47,6 +50,16 @@ func tick(cars: Array[CarSim], dt: float) -> CarInput:
 			var room_r := t.half_width(c.s) - c.lateral
 			var room_l := t.half_width(c.s) + c.lateral
 			want = (c.lateral + 3.0 if room_r > room_l else c.lateral - 3.0) - sim.lateral
+	if core != null:
+		for o in core.obstacles_ahead(sim, 14.0 + v * 1.5):
+			if absf(o[1] - sim.lateral) < 3.1:
+				var hw := t.half_width(sim.s)
+				want = (o[1] + 3.7 if hw - o[1] > hw + o[1] else o[1] - 3.7) - sim.lateral
+				break
+	if hunt != null:
+		var hg := hunt.progress - sim.progress
+		if hg > -12.0 and hg < 55.0:
+			want = hunt.lateral - sim.lateral
 	_avoid = lerpf(_avoid, want, 1.0 - exp(-4.0 * dt))
 	# pure pursuit towards the racing line
 	var look := 9.0 + v * 0.34
@@ -83,7 +96,42 @@ func tick(cars: Array[CarSim], dt: float) -> CarInput:
 	elif sim.nitro_t > _perfect_at and not sim.nitro_locked:
 		inp.nitro = not _nitro
 	_nitro = inp.nitro
+	if hunt != null:
+		var g := hunt.progress - sim.progress
+		if g < 2.0:                      # in front of the target: slow down and get in its way
+			inp.throttle = 0.35 if sim.vel.length() > hunt.vel.length() * 0.92 else 1.0
+			inp.nitro = false
+			if g < -14.0:
+				inp.brake = maxf(inp.brake, 0.27)
+	_use_skill(cars, dt)
 	return inp
+
+func _use_skill(cars: Array[CarSim], dt: float) -> void:
+	inp.skill = false
+	_skill_t -= dt
+	if sim.ability == "" or sim.ab_cd > 0.0 or _skill_t > 0.0 or sim.frozen:
+		return
+	var go := false
+	match sim.ability:
+		"sok":
+			go = _car_within(cars, 10.0, 70.0)
+		"civi":
+			go = _car_within(cars, -45.0, -8.0)
+		"kalkan":
+			go = _car_within(cars, -14.0, 14.0)
+		"turbo":
+			go = sim.nitro < 25.0 and absf(sim.track.curv[sim.idx]) < 0.004
+	if go:
+		inp.skill = true
+		_skill_t = _rng.randf_range(3.0, 11.0)
+
+func _car_within(cars: Array[CarSim], a: float, b: float) -> bool:
+	for c in cars:
+		if c != sim and not c.out and c.is_cop != sim.is_cop or c != sim and not c.out and not sim.is_cop and hunt == null:
+			var g := c.progress - sim.progress
+			if g > a and g < b:
+				return true
+	return false
 
 ## Highest speed at which the steering can still follow curvature k.
 func corner_speed(k: float) -> float:

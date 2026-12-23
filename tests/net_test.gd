@@ -30,7 +30,7 @@ func begin(n: NetClient, m: Dictionary) -> void:
 	var c := RaceCore.new()
 	var st := []
 	for g in m.grid: st.append(Game.CARS[0])
-	c.setup(srv._track, m.grid.size(), NetConfig.clean_opts(m.opts), st)
+	c.setup(srv.track("bogaz"), m.grid.size(), NetConfig.clean_opts(m.opts), st)
 	var me := 0
 	for i in m.grid.size(): if int(m.grid[i].slot) == n.room.you: me = i
 	var p := NetPredictor.new(); p.setup(c, me, n)

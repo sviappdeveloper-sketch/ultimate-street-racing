@@ -7,6 +7,8 @@ uniform sampler2D normal_tex : repeat_enable, filter_linear_mipmap_anisotropic;
 // bridge plane for its reflection: x, z from, z to, deck height
 uniform vec4 bridge = vec4(420.0, -330.0, 200.0, 29.0);
 uniform vec2 towers = vec2(-250.0, 50.0);
+uniform vec3 deep_col = vec3(0.004, 0.014, 0.030);
+uniform float shore_lights = 1.0;
 
 varying vec3 v_pos;
 
@@ -25,7 +27,7 @@ void fragment() {
 	vec3 r = reflect(-v, n);
 	r.y = abs(r.y);
 	float fres = 0.06 + 0.94 * pow(1.0 - clamp(dot(v, n), 0.0, 1.0), 4.0);
-	vec3 deep = vec3(0.004, 0.014, 0.030);
+	vec3 deep = deep_col * (1.0 - 0.75 * night);
 	vec3 col = mix(deep, sky_color(r), fres);
 	// glittering columns of shore light
 	float az = atan(r.x, r.z) * 75.0;
@@ -33,7 +35,7 @@ void fragment() {
 	float h = fract(sin(cell * 91.7) * 43758.5);
 	float streak = step(0.62, h) * smoothstep(0.5, 0.1, abs(fract(az) - 0.5)) * smoothstep(0.16, 0.015, r.y) * smoothstep(0.0, 0.012, r.y);
 	vec3 sc = h > 0.9 ? vec3(0.2, 0.7, 1.0) : (h > 0.82 ? vec3(1.0, 0.2, 0.5) : vec3(1.0, 0.55, 0.18));
-	col += sc * streak * 0.75 * smoothstep(40.0, 220.0, dist);
+	col += sc * streak * 0.75 * smoothstep(40.0, 220.0, dist) * shore_lights;
 	// bridge deck and towers mirrored in the water
 	if (abs(r.x) > 0.02) {
 		float t = (bridge.x - v_pos.x) / r.x;

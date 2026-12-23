@@ -9,6 +9,14 @@ uniform float track_len = 3335.0;
 uniform float crosswalks[5];
 uniform float wetness = 0.0;
 uniform float night = 0.0;
+uniform float dry_rough = 0.46;
+uniform float lamp_on = 1.0;
+uniform vec3 base_mul = vec3(1.0);
+uniform vec3 kerb_a = vec3(0.55, 0.015, 0.012);
+uniform vec3 kerb_b = vec3(0.65, 0.65, 0.62);
+uniform vec3 drift_col = vec3(0.5);       // linear: sand or snow blown over the edges
+uniform float drift_amt = 0.0;
+uniform float snow = 0.0;
 
 varying vec3 v_right;
 varying vec3 v_up;
@@ -72,9 +80,11 @@ void fragment() {
 
 	float rain = wetness * (1.0 - v_flags.g);
 	float puddle = smoothstep(0.54 - 0.12 * rain, 0.70 - 0.10 * rain, n_big.r * 0.8 + n_mid.r * 0.25) * (1.0 - v_flags.g);
-	float rough = mix(mix(0.46, 0.17, rain), 0.05, puddle);
+	float rough = mix(mix(dry_rough, 0.17, rain), 0.05, puddle);
 	col *= 1.0 - 0.45 * puddle;
 	col *= 1.0 - 0.28 * rain;
+
+	col *= base_mul;
 
 	// paint
 	float paint = 0.0;
@@ -109,12 +119,25 @@ void fragment() {
 	// kerbs in corners
 	float kz = band(abs(lat) - (hw - 0.55), 0.55, fl) * step(0.5, abs(kerb));
 	float stripe = step(1.6, mod(s, 3.2));
-	vec3 kcol = mix(vec3(0.55, 0.015, 0.012), vec3(0.65, 0.65, 0.62), stripe);
+	vec3 kcol = mix(kerb_a, kerb_b, stripe);
 	col = mix(col, kcol, kz);
 	rough = mix(rough, 0.28, kz);
 	// bridge expansion joints
 	float joint = band(mod(s, 25.0) - 12.5, 0.22, fs) * v_flags.b;
 	col = mix(col, vec3(0.12, 0.125, 0.13), joint);
+
+	// drifts along the edges, a dusting between the wheel tracks when it snows
+	if (drift_amt > 0.0 || snow > 0.0) {
+		float ragged = (n_mid.g - 0.5) * 2.6 + (grain - 0.5) * 1.4;
+		float edge = smoothstep(hw - 2.2, hw + 0.2, abs(lat) + ragged) * max(drift_amt, snow);
+		float dust = snow * smoothstep(0.35, 0.75, n_mid.r) * (1.0 - min(groove, 1.0)) * 0.55;
+		float cover = clamp(edge + dust, 0.0, 0.92) * (1.0 - v_flags.g);
+		vec3 dc = mix(drift_col, vec3(0.62, 0.66, 0.74), step(0.01, snow));
+		col = mix(col, dc * (0.75 + 0.5 * grain), cover);
+		rough = mix(rough, 0.7, cover);
+		paint *= 1.0 - cover * 0.7;
+		kz *= 1.0 - cover * 0.7;
+	}
 
 	ALBEDO = col;
 	ROUGHNESS = rough;
@@ -147,7 +170,7 @@ void fragment() {
 	float wet = mix(mix(0.28, 0.75, rain), 1.0, puddle);
 	vec3 emit = vec3(0.0);
 	if (v_flags.r > 0.01) {
-		float pool = lamp_pool(lat, s, hw) * v_flags.r * (1.0 + 0.35 * night);
+		float pool = lamp_pool(lat, s, hw) * v_flags.r * (1.0 + 0.35 * night) * lamp_on;
 		emit += (col * 3.6 + vec3(0.006)) * LAMP_COL * pool * (1.0 - paint * 0.65);
 		float t = 8.0 / ry;
 		float hl = lat + dot(r, rt) * t;
@@ -160,7 +183,7 @@ void fragment() {
 			float dl = hl - side * (hw - 1.0);
 			streak += exp(-(dl * dl / 0.5 + ds * ds / 22.0));
 		}
-		emit += LAMP_COL * streak * wet * fres * 3.2 * (1.0 + 0.9 * rain) * v_flags.r * smoothstep(0.015, 0.06, ry);
+		emit += LAMP_COL * streak * wet * fres * 3.2 * (1.0 + 0.9 * rain) * v_flags.r * smoothstep(0.015, 0.06, ry) * lamp_on;
 	}
 	if (v_flags.g > 0.01) {
 		float ds = mod(s, 6.0) - 3.0;

@@ -1,4 +1,6 @@
 shader_type spatial;
+// cabin glass: tinted and see-through head on, mirror-like at grazing angles, so the driver shows
+render_mode blend_mix, depth_draw_never, cull_back;
 #include "res://assets/cars/car_env.gdshaderinc"
 varying vec3 wpos;
 
@@ -10,9 +12,12 @@ void fragment() {
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vec3 v = normalize(wpos - CAMERA_POSITION_WORLD);
 	float ndv = clamp(-dot(v, n), 0.0, 1.0);
-	float f = 0.10 + 0.90 * pow(1.0 - ndv, 4.0);
-	ALBEDO = vec3(0.012, 0.014, 0.02);
-	ROUGHNESS = 0.1;
+	float f = 0.07 + 0.93 * pow(1.0 - ndv, 3.0);
+	vec3 refl = fake_env(reflect(v, n), wpos) * f * 0.55;
+	float a = clamp(0.30 + f * 0.9, 0.0, 0.96);
+	ALBEDO = vec3(0.012, 0.016, 0.026);
+	ROUGHNESS = 0.08;
 	SPECULAR = 0.6;
-	EMISSION = fake_env(reflect(v, n), wpos) * f * 0.8;
+	EMISSION = refl / a;
+	ALPHA = a;
 }

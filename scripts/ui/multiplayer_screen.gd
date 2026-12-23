@@ -32,6 +32,8 @@ var _join_btn: Button
 var _boxes: Control
 var _status: Control
 var _toasting := false
+var picker: MapPicker
+var _track_btn: Button
 var _chat := {}              # slot -> [text, seconds left]
 
 func _init() -> void:
@@ -176,6 +178,9 @@ func _process(dt: float) -> void:
 
 func back() -> void:
 	error = ""
+	if picker:
+		close_picker()
+		return
 	if _busy:
 		net.leave()
 		_set_busy("")
@@ -227,6 +232,8 @@ func show_page(p: String) -> void:
 	_options = null
 	_slots.clear()
 	_status = null
+	_track_btn = null
+	close_picker()
 	for c in _body.get_children():
 		_body.remove_child(c)
 		c.queue_free()
@@ -450,6 +457,9 @@ func _refresh_lobby() -> void:
 		_send_opt("mode", "klasik")
 		return
 	_form.set_values(opts, not host)
+	if _track_btn:
+		_track_btn.text = "PİST:  %s" % TrackDefs.get_def(str(opts.get("track", "bogaz"))).title
+		_track_btn.disabled = not host
 	_ready_btn.visible = not host
 	_start_btn.visible = host
 	var mine: bool = _me().get("ready", false)
@@ -572,7 +582,7 @@ func _paint_side(c: Control) -> void:
 	UiTheme.slab(c, Rect2(0, 0, c.size.x, c.size.y), UiTheme.PANEL, 0.08)
 	UiTheme.text(c, Vector2(34, 56), UiTheme.upper(str(RaceSetup.MODE_NAMES.get(mode, mode))), 46, UiTheme.ACCENT, UiTheme.font(true, true))
 	var lines := [
-		["PİST", str(TrackDefs.get_def(RaceSetup.TRACK).title)],
+		["PİST", str(TrackDefs.get_def(str(o.get("track", "bogaz"))).title)],
 		["TUR", "Eleme sonuna kadar" if mode == "eleme" else str(o.get("laps", 2))],
 		["HAVA", "%s, %s" % [RaceSetup.WEATHER_NAMES.get(o.get("weather", "acik"), ""), str(RaceSetup.TOD_NAMES.get(o.get("tod", "aksam"), ""))]],
 		["DEVİRME", "Açık" if o.get("knock", true) else "Kapalı"],
@@ -624,12 +634,32 @@ func _build_options() -> void:
 	_button("TAMAM", func() -> void: _options.visible = false, "Primary", 1150, 20, 220, 76, 40, sheet)
 	_form = RaceSetup.Form.new(true, 1180.0)
 	_form.changed.connect(_send_opt)
-	_add(_form, 120, 128, 1180, 540, sheet)
+	var y := 128.0
+	# the map row appears once the network code carries the track through
+	if NetConfig.clean_opts({"track": "halic"}).get("track", "") == "halic":
+		_track_btn = _button("", open_picker, "Ghost", 280, y - 8, 1020, 68, 34, sheet)
+		y += 68.0
+	_add(_form, 120, y, 1180, 540, sheet)
 
 func open_options() -> void:
 	_refresh_lobby()
 	_options.visible = true
 	_options.get_child(0).queue_redraw()
+
+func open_picker() -> void:
+	if picker or not _is_host():
+		return
+	picker = MapPicker.make(str(_room().get("opts", {}).get("track", "bogaz")))
+	add_child(picker)
+	picker.picked.connect(func(id: String) -> void:
+		_send_opt("track", id)
+		close_picker())
+	picker.closed.connect(close_picker)
+
+func close_picker() -> void:
+	if picker:
+		picker.queue_free()
+		picker = null
 
 func _send_opt(key: String, value: Variant) -> void:
 	var o: Dictionary = _room().get("opts", {}).duplicate()

@@ -16,7 +16,7 @@ func _ready() -> void:
 	var m: Node = load("res://scenes/main.tscn").instantiate()
 	add_child(m)
 	while m.menu == null: await frames(1)
-	m.start_race()
+	m.start_race({"track": "bogaz", "mode": "klasik", "laps": 2, "rivals": 3, "level": 1, "weather": "acik", "tod": "aksam", "knock": true, "skills": true, "traffic": true})
 	while m.race == null: await frames(1)
 	var r: Race = m.race
 	r._skip = true

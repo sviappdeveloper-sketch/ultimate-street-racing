@@ -3,13 +3,15 @@ extends RefCounted
 ## One room on the server: lobby, authoritative race, results.
 
 const SLOTS := 4
-const BOT_NAMES := ["Kaan", "Derya", "Mert", "Elif"]
+const BOT_NAMES := ["Kaan", "Baran", "Mert", "Tolga"]
 
 class Player:
 	var slot := 0
 	var token := ""
 	var name := "Oyuncu"
 	var paint := 0
+	var look := {}
+	var skill := "turbo"
 	var ready := false
 	var ping := 0
 	var peer: RefCounted = null       # GameServer.Client or null while disconnected
@@ -99,7 +101,7 @@ func room_msg() -> Dictionary:
 	var a := []
 	for p in players:
 		if not p.left:
-			a.append({"slot": p.slot, "name": p.name, "paint": p.paint, "ready": p.ready, "ping": p.ping, "connected": p.peer != null, "bot": false})
+			a.append({"slot": p.slot, "name": p.name, "paint": p.paint, "look": p.look, "ready": p.ready, "ping": p.ping, "connected": p.peer != null, "bot": false})
 	return {"t": "room", "code": code, "lan": lan, "host": host, "phase": phase, "players": a, "opts": opts}
 
 func broadcast(d: Dictionary) -> void:
@@ -123,25 +125,29 @@ func start(track: TrackData) -> String:
 		return "En az iki oyuncu gerekli."
 	grid.clear()
 	for p: Player in humans:
-		grid.append({"slot": p.slot, "name": p.name, "paint": p.paint})
+		grid.append({"slot": p.slot, "name": p.name, "paint": p.paint, "look": p.look, "skill": p.skill})
 	var bi := 0
 	while opts.fill and grid.size() < SLOTS:
 		var used := grid.map(func(g: Dictionary) -> int: return g.paint)
 		var paint := 1
 		while paint in used:
 			paint += 1
-		grid.append({"slot": -1, "name": BOT_NAMES[bi], "paint": paint})
+		grid.append({"slot": -1, "name": BOT_NAMES[bi], "paint": paint, "look": {"body": ["atmaca", "karayel", "kivilcim", "yildirim"][bi], "rim": bi, "stripe": bi + 1, "wing": 0},
+			"skill": Game.ABILITIES.keys()[randi() % 4]})
 		bi += 1
 	grid.shuffle()
 	core = RaceCore.new()
 	var stats := []
 	for g in grid:
-		stats.append(Game.CARS[0])
+		stats.append(Game.car_stats("falkon"))
 	core.setup(track, grid.size(), opts, stats)
+	for i in grid.size():
+		core.set_ability(i, grid[i].skill)
 	ais.clear()
 	for i in grid.size():
 		var ai := AiDriver.new()
 		ai.setup(core.cars[i], (0.985 - 0.03 * (i % 3)) * float(Game.LEVEL_SKILL[opts.level]), randi())
+		ai.core = core
 		ai.perfect = Game.LEVEL_PERFECT[opts.level]
 		ais.append(ai)
 	for p in players:
@@ -173,7 +179,7 @@ func on_input(p: Player, b: PackedByteArray) -> void:
 		if k < core.tick or p.inputs.has(k):
 			continue
 		var o := 6 + i * 3
-		p.inputs[k] = (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16)) & 0x3ffff
+		p.inputs[k] = (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16)) & 0x7ffff
 
 func tick(dt: float) -> void:
 	now += dt
@@ -190,7 +196,7 @@ func tick(dt: float) -> void:
 		for p in players:
 			if p.peer != null and not p.loaded:
 				ok = false
-		if ok or _load_t > 12.0:
+		if ok or _load_t > 30.0:
 			phase = "racing"
 			_pick_host()
 			broadcast_room()

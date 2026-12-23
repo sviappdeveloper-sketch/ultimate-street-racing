@@ -1,14 +1,19 @@
 class_name TrackWorld
 extends Node3D
 ## Visual world for a TrackData: sky, lights, road, barriers, terrain, sea, scenery, start gantry.
+## Theme "bogaz" keeps its hand made scenery; every other theme is dressed from Themes data.
 ## Everything is built in code as merged meshes per ~200 m chunk plus MultiMeshes for repeats.
 
 const Geo := preload("res://scripts/track/geo.gd")
 const Scenery := preload("res://scripts/track/scenery.gd")
 const Stunts := preload("res://scripts/track/stunts.gd")
 const Weather := preload("res://scripts/track/weather.gd")
+const Dresser := preload("res://scripts/track/dresser.gd")
+const Land := preload("res://scripts/track/land.gd")
+const Extras := preload("res://scripts/track/race_props.gd")
 
 const CHUNK := 290.0
+const LOD_AT := 300.0            # scattered props switch to their low versions here
 const LAMP_STEP := 32.0          # must match shaders/lamps.gdshaderinc
 const SUN_DIR := Vector3(-0.93, 0.07, -0.36)
 
@@ -25,6 +30,11 @@ var weather := "acik"
 var tod := "aksam"
 var _sky_fx: Weather
 var build_ms := 0
+var theme := {}                  # Themes.get_theme(track.theme)
+var land: Land                   # null on Boğaz (which keeps its own terrain)
+var lamp_weight := PackedFloat32Array()   # street-lamp light on the road per sample
+var used_props := {}             # library prop names that were placed
+var _extras: Extras
 
 var _hash := {}                  # Vector2i cell -> PackedInt32Array of sample ids
 var _chunks: Array = []          # per chunk: {name -> Geo}
@@ -37,8 +47,11 @@ const HCELL := 40.0
 func build(t: TrackData) -> void:
 	var t0 := Time.get_ticks_msec()
 	for c in get_children():
+		remove_child(c)
 		c.queue_free()
 	track = t
+	theme = Themes.get_theme(t.theme)
+	land = null
 	_noise.seed = 11
 	_noise.frequency = 1.0
 	_noise.fractal_octaves = 3
@@ -51,14 +64,32 @@ func build(t: TrackData) -> void:
 	_make_materials()
 	_make_environment()
 	_build_road()
-	_build_apron()
-	var sc := Scenery.new()
-	sc.build(self)
-	_build_terrain()
-	_build_water()
-	_build_gantry()
-	_commit_chunks()
-	sc.commit_multi(_multi)
+	used_props = {}
+	if theme.id == "bogaz":
+		_build_apron()
+		var sc := Scenery.new()
+		sc.build(self)
+		_build_terrain()
+		_build_water()
+		_build_gantry()
+		_commit_chunks()
+		sc.commit_multi(_multi)
+	else:
+		land = Land.new()
+		land.build(self, theme)
+		var dr := Dresser.new()
+		dr.setup(self, theme, land)
+		dr.dress()
+		land.build_mesh(mats.land)
+		if theme.get("sea") != null:
+			_build_water()
+		_build_gantry()
+		_commit_chunks()
+		dr.commit_multi(_multi)
+		used_props = dr.used
+	_extras = Extras.new()
+	add_child(_extras)
+	_extras.setup(self)
 	stunts = Stunts.new()
 	add_child(stunts)
 	stunts.build(self)
@@ -77,10 +108,11 @@ func set_start_lights(n: int) -> void:
 	if _start_mat:
 		_start_mat.set_shader_parameter("state", clampi(n, 0, 4))
 
-## weather "acik" | "yagmur", tod "aksam" | "gece". Cheap: parameters only.
+## weather "acik" | "yagmur" | "kar" | "sis" | "firtina", tod "gunduz" | "aksam" | "gece".
+## Cheap: parameters only.
 func set_conditions(weather_: String, tod_: String) -> void:
-	weather = "yagmur" if weather_ == "yagmur" else "acik"
-	tod = "gece" if tod_ == "gece" else "aksam"
+	weather = weather_ if weather_ in ["acik", "yagmur", "kar", "sis", "firtina"] else "acik"
+	tod = tod_ if tod_ in ["gunduz", "aksam", "gece"] else "aksam"
 	if is_instance_valid(_sky_fx):
 		_sky_fx.apply(weather, tod)
 
@@ -92,6 +124,21 @@ func update_bottles(race_time: float, _player_progress := 0.0) -> void:
 func hide_bottle(i: int, seconds: float) -> void:
 	if is_instance_valid(stunts):
 		stunts.hide_bottle(i, seconds)
+
+## Police barriers across the road: [{s, lat}].
+func set_roadblocks(list: Array) -> void:
+	_extras.set_roadblocks(list)
+
+## Spike strips: [{s, lat}].
+func set_strips(list: Array) -> void:
+	_extras.set_strips(list)
+
+## Speed-camera gantries at these distances along the lap.
+func set_speed_cams(list: Array) -> void:
+	_extras.set_speed_cams(list)
+
+func flash_cam(i: int) -> void:
+	_extras.flash_cam(i)
 
 func _apply_quality() -> void:
 	var q := get_node_or_null("/root/Quality")
@@ -118,7 +165,7 @@ func _prepare() -> void:
 			"city":
 				w = 40.0
 			"coast":
-				w = 11.0
+				w = 11.0 if theme.id == "bogaz" else 200.0
 			"":
 				w = 30.0 if i * t.step_len() < t.length * 0.5 else 11.0
 		raw.append(w)
@@ -160,6 +207,8 @@ func in_strait(x: float, z: float) -> bool:
 	return x > 300.0 and x < far and z > -385.0 and z < 185.0 + _noise.get_noise_2d(x * 0.008, 9.0) * 40.0
 
 func is_water(x: float, z: float) -> bool:
+	if land != null:
+		return land.water(x, z)
 	var q := nearest_xz(x, z, 70.0)
 	var i: int = q[1]
 	if i >= 0:
@@ -180,6 +229,8 @@ func is_water(x: float, z: float) -> bool:
 	return Geometry2D.is_point_in_polygon(Vector2(x, z), poly) and not (x > 432.0 and z > 215.0)
 
 func ground_height(x: float, z: float) -> float:
+	if land != null:
+		return land.height(x, z)
 	var q := nearest_xz(x, z, 110.0)
 	var i: int = q[1]
 	var d: float = q[0]
@@ -251,8 +302,24 @@ func _shader(shader_name: String, params := {}) -> ShaderMaterial:
 func _make_materials() -> void:
 	var noise: Texture2D = load("res://assets/tex/road_noise.png")
 	var nrm: Texture2D = load("res://assets/tex/asphalt_n.png")
-	mats.road = _shader("road", {"noise_tex": noise, "normal_tex": nrm, "track_len": track.length,
-		"crosswalks": PackedFloat32Array([96.0, 344.0, 610.0, 2780.0, 3190.0])})
+	var walks := PackedFloat32Array([96.0, 344.0, 610.0, 2780.0, 3190.0])
+	if theme.id != "bogaz":
+		walks.fill(-1000.0)
+		if theme.get("crosswalks", false):
+			var k := 0
+			var s := 90.0
+			while s < track.length - 60.0 and k < 5:
+				if track.zone_at(s) in ["city", "downtown", "neon"]:
+					walks[k] = s
+					k += 1
+					s += 260.0
+				s += 40.0
+	mats.road = _shader("road", {"noise_tex": noise, "normal_tex": nrm, "track_len": track.length, "crosswalks": walks})
+	mats.road.set_shader_parameter("base_mul", theme.get("road", Vector3.ONE))
+	if theme.has("kerb_a"):
+		mats.road.set_shader_parameter("kerb_a", theme.kerb_a)
+	if theme.has("kerb_b"):
+		mats.road.set_shader_parameter("kerb_b", theme.kerb_b)
 	mats.ground = _shader("ground", {"noise_tex": noise})
 	mats.prop = _shader("vcolor")
 	mats.foliage = _shader("foliage", {"atlas": load("res://assets/tex/leaves.png")})
@@ -264,6 +331,19 @@ func _make_materials() -> void:
 	mats.terrain = _shader("terrain", {"noise_tex": noise})
 	mats.water = _shader("water", {"sky_noise": noise, "normal_tex": nrm, "sun_dir": SUN_DIR})
 	mats.sky = _shader("sky", {"sky_noise": noise, "sun_dir": SUN_DIR})
+	var bands := PackedVector3Array()
+	for c: Color in theme.get("strata", []):
+		bands.append(Vector3(c.r, c.g, c.b))
+	var n_bands := bands.size()
+	bands.resize(5)
+	mats.land = _shader("land", {"noise_tex": noise, "bands": bands, "n_bands": n_bands})
+	if theme.id != "bogaz":
+		if theme.get("sea") != null:
+			mats.water.set_shader_parameter("bridge", Vector4(0, 0, 0, -100))
+			mats.water.set_shader_parameter("deep_col", theme.get("water", Vector3(0.004, 0.035, 0.075)))
+		if theme.has("leaf_tint"):
+			var lt: Color = theme.leaf_tint
+			mats.foliage.set_shader_parameter("leaf_mul", Vector3(lt.r, lt.g, lt.b))
 
 func _make_environment() -> void:
 	var sky := Sky.new()
@@ -342,6 +422,15 @@ func _build_road() -> void:
 	for i in track.count:
 		kerb.append(signf(track.curv[i]) if absf(track.curv[i]) > 1.0 / 140.0 else 0.0)
 	var st := track.step_len()
+	lamp_weight = PackedFloat32Array()
+	for i in track.count:
+		var v := 1.0
+		if theme.id != "bogaz":
+			var kind: String = theme.zones.get(zone_of[i], theme.zones.open).lamp
+			v = {"street": 1.0, "modern": 1.0, "lantern": 0.55, "flood": 0.75}.get(kind, 0.0)
+		lamp_weight.append(v)
+	if theme.id != "bogaz":
+		lamp_weight = track._smooth(lamp_weight, 8)
 	const LAT := [-1.0, -0.5, 0.0, 0.5, 1.0]
 	for ch in _nchunk:
 		var g := geo(ch, "road")
@@ -351,7 +440,7 @@ func _build_road() -> void:
 			var i := k % track.count
 			var row := []
 			var hw := track.hw[i]
-			var col := Color(1.0 - tun[i], tun[i], bri[i])
+			var col := Color((1.0 - tun[i]) * lamp_weight[i], tun[i], bri[i])
 			for l: float in LAT:
 				var lat := l * hw
 				row.append([track.pos[i] + track.right[i] * lat, track.up[i], col,
@@ -511,7 +600,7 @@ func _build_water() -> void:
 	pm.material = mats.water
 	var mi := MeshInstance3D.new()
 	mi.mesh = pm
-	mi.position = Vector3(250, 0, 0)
+	mi.position = Vector3(250, 0, 0) if land == null else Vector3(land.centre.x, land.sea, land.centre.z)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 
@@ -537,6 +626,11 @@ func _commit_chunks() -> void:
 			match base:
 				"road", "ground":
 					rng_end = 1100.0
+				"land":
+					rng_end = 1300.0
+				"foliage":
+					rng_end = 420.0
+					shadows = true
 				"prop":
 					rng_end = 650.0
 					shadows = true
@@ -547,11 +641,21 @@ func _commit_chunks() -> void:
 					rng_end = 450.0
 				"tunnel":
 					rng_end = 500.0
+			var begin := 0.0
+			if kind.ends_with(":lod0"):
+				rng_end = LOD_AT
+			if kind.ends_with(":lod1"):
+				begin = LOD_AT
+				rng_end = 800.0
+				shadows = false
+			if kind.ends_with(":mid"):
+				rng_end = 780.0
+				shadows = false
 			if kind.ends_with(":far"):
 				rng_end = 0.0
 				shadows = false
 			var mat: Material = mats[base]
-			_add_mesh(g.mesh(mat), rng_end, shadows)
+			_add_mesh(g.mesh(mat), rng_end, shadows).visibility_range_begin = begin
 	_chunks.clear()
 
 # ---------------------------------------------------------------- start gantry

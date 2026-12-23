@@ -5,6 +5,7 @@ uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D interior : source_color, filter_linear_mipmap;
 uniform float lit_ratio = 0.40;
 uniform float energy = 1.15;
+uniform float base_glow = 1.0;
 
 varying vec4 v_col;
 varying vec3 v_pos;
@@ -97,7 +98,7 @@ void fragment() {
 	// distant towns stay bright, windows next to the track stay below the cars
 	float e = mix(energy, energy * 1.8, blur);
 	float up = exp(UV.y * 0.9);
-	EMISSION = glow * glass * e + wall * vec3(1.0, 0.55, 0.25) * up * 0.38 + wall * 0.02;
+	EMISSION = glow * glass * e + (wall * vec3(1.0, 0.55, 0.25) * up * 0.38 + wall * 0.02) * base_glow;
 	ALBEDO = out_col(ALBEDO);
 	EMISSION = out_col(EMISSION);
 }

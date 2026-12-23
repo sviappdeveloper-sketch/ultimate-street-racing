@@ -46,7 +46,20 @@ var wreck_t := 0.0          # > 0 while wrecked, controls are dead
 var ghost_t := 0.0          # > 0 no car contacts
 var roll_dir := 0           # barrel roll in progress
 var roll_len := 0.0         # expected air time of the roll
-var out := false            # eliminated
+var out := false            # eliminated or caught
+# skills, damage, police
+var ability := ""           # "" = none in this race
+var ab_cd := 0.0            # seconds until it can be used again
+var ab_max := 20.0
+var emp_t := 0.0            # nitro and power cut
+var shield_t := 0.0
+var tire_t := 0.0           # punctured by a spike strip
+var hp := 1.0
+var is_cop := false
+# style points
+var drift_score := 0.0      # banked
+var chain := 0.0            # current drift, lost when hitting a wall
+var combo := 1.0
 var drifting := false
 var drift_dir := 0.0
 var drift_time := 0.0
@@ -74,6 +87,13 @@ var ev_trick := 0           # 1 barrel roll landed, 2 flat spin done
 var ev_wreck := false       # this car got wrecked
 var ev_knock := false       # this car wrecked somebody
 
+var ev_ability := ""
+var ev_near := false        # squeezed past traffic
+var ev_traffic := false     # hit traffic or a road block
+var ev_spiked := false
+var ev_bank := 0.0          # drift points banked
+
+var _skill_prev := false
 var _stuck := 0.0
 var _nitro_prev := false
 var _brake_prev := false
@@ -118,6 +138,11 @@ func clear_events() -> void:
 	ev_trick = 0
 	ev_wreck = false
 	ev_knock = false
+	ev_ability = ""
+	ev_near = false
+	ev_traffic = false
+	ev_spiked = false
+	ev_bank = 0.0
 
 func step(inp: CarInput, dt: float) -> void:
 	clear_events()
@@ -139,6 +164,28 @@ func step(inp: CarInput, dt: float) -> void:
 		respawn()
 		ghost_t = GHOST_TIME
 	ghost_t = maxf(0.0, ghost_t - dt)
+	emp_t = maxf(0.0, emp_t - dt)
+	shield_t = maxf(0.0, shield_t - dt)
+	tire_t = maxf(0.0, tire_t - dt)
+	ab_cd = maxf(0.0, ab_cd - dt)
+	var use := inp.skill and not _skill_prev
+	_skill_prev = inp.skill
+	if use and ability != "" and ab_cd <= 0.0 and wreck_t <= 0.0 and emp_t <= 0.0 and not frozen:
+		ev_ability = ability
+		ab_cd = ab_max
+		match ability:
+			"kalkan":
+				shield_t = 5.0
+			"turbo":
+				nitro = NITRO_MAX
+				nitro_level = 3
+				nitro_t = 0.0
+				nitro_locked = true
+				ev_nitro_start = true
+				ev_nitro_up = 3
+	if emp_t > 0.0:
+		throttle *= 0.45
+		nitro_level = 0
 	steer = move_toward(steer, target_steer, dt * (5.0 if absf(target_steer) > absf(steer) else 8.0))
 	var fwd := forward()
 	var side := Vector3(-fwd.z, 0.0, fwd.x)  # right
@@ -149,7 +196,7 @@ func step(inp: CarInput, dt: float) -> void:
 		return
 
 	# nitro: rising edges only
-	var tap := inp.nitro and not _nitro_prev and wreck_t <= 0.0
+	var tap := inp.nitro and not _nitro_prev and wreck_t <= 0.0 and emp_t <= 0.0
 	_nitro_prev = inp.nitro
 	if nitro_level > 0:
 		nitro_t += dt
@@ -186,7 +233,7 @@ func step(inp: CarInput, dt: float) -> void:
 		nitro = minf(NITRO_MAX, nitro + gain * dt)
 
 	# flat spin: two quick brake taps while going fairly straight
-	_brake_t += dt
+	_brake_t = minf(_brake_t + dt, 9.0)
 	var bdown := brake > 0.3
 	if bdown and not _brake_prev:
 		if _brake_t < 0.32 and spin_t <= 0.0 and wreck_t <= 0.0 and vf > 20.0 and absf(steer) < 0.45:
@@ -203,7 +250,7 @@ func step(inp: CarInput, dt: float) -> void:
 			nitro = minf(NITRO_MAX, nitro + 12.0)
 
 	# engine and drag
-	var top: float = vmax * NITRO_BOOST[nitro_level] * (1.04 if draft else 1.0)
+	var top: float = vmax * NITRO_BOOST[nitro_level] * (1.04 if draft else 1.0) * (0.72 if tire_t > 0.0 else 1.0)
 	var pull: float = accel * NITRO_PULL[nitro_level]
 	if not airborne:
 		if vf < top:
@@ -237,8 +284,17 @@ func step(inp: CarInput, dt: float) -> void:
 		if drifting:
 			rate *= 1.55
 		yaw -= steer * rate * low * signf(vf) * dt
-		var g := grip * grip_mul * (0.30 if drifting else 1.0)
+		var g := grip * grip_mul * (0.5 if tire_t > 0.0 else 1.0) * (0.30 if drifting else 1.0)
 		vs *= exp(-g * dt)
+	# style points: long, fast, wide drifts; touching a wall loses the running drift
+	if drifting and not airborne:
+		combo = clampf(1.0 + drift_time * 0.55, 1.0, 5.0)
+		chain += absf(vs) * av * 0.75 * combo * dt
+	elif chain > 0.0:
+		ev_bank = chain
+		drift_score += chain
+		chain = 0.0
+		combo = 1.0
 	# keep the world-space velocity when the nose turns
 	var world := fwd * vf + side * vs
 	fwd = forward()
@@ -335,6 +391,8 @@ func _collide_walls(_dt: float) -> void:
 	yaw += wrapf(ty - yaw, -PI, PI) * 0.06
 	if ev_hit > 3.0:
 		drifting = false
+		chain = 0.0
+		combo = 1.0
 
 func _gearbox(throttle: float, dt: float) -> void:
 	var v := clampf(vel.length() / vmax, 0.0, 1.3)
@@ -367,8 +425,9 @@ func respawn() -> void:
 	_stuck = 0.0
 
 func wreck(push: Vector3) -> void:
-	if wreck_t > 0.0 or ghost_t > 0.0:
+	if wreck_t > 0.0 or ghost_t > 0.0 or shield_t > 0.0:
 		return
+	chain = 0.0
 	wreck_t = WRECK_TIME
 	ev_wreck = true
 	nitro_level = 0
@@ -391,7 +450,10 @@ func trick_angles() -> Vector2:
 	return Vector2(r, y)
 
 ## Resolve a contact between two cars. Called once per pair per tick.
+static var contact := 0.0    # closing speed of the last collide() call, 0 = no contact
+
 static func collide(a: CarSim, b: CarSim) -> void:
+	contact = 0.0
 	if a.ghost_t > 0.0 or b.ghost_t > 0.0 or a.out or b.out:
 		return
 	var d := b.pos - a.pos
@@ -417,12 +479,13 @@ static func collide(a: CarSim, b: CarSim) -> void:
 	b.pos += n * depth * 0.5
 	var rel := (b.vel - a.vel).dot(n)
 	if rel < 0.0:
+		contact = -rel
 		var pa := a.nitro_level >= 2 or a.spin_t > 0.0
 		var pb := b.nitro_level >= 2 or b.spin_t > 0.0
 		if a.knock and pa != pb and -rel > 2.0:
 			var win := a if pa else b
 			var lose := b if pa else a
-			if lose.wreck_t <= 0.0:
+			if lose.wreck_t <= 0.0 and lose.shield_t <= 0.0:
 				lose.wreck((n if pa else -n) * 6.0)
 				lose.ev_hit = -rel
 				win.ev_hit = -rel
@@ -449,31 +512,37 @@ const F_FROZEN := 128
 
 ## Complete authoritative state. read_state(write_state()) continues exactly the same simulation.
 func write_state(b: StreamPeerBuffer) -> void:
-	for f in [pos.x, pos.y, pos.z, yaw, vel.x, vel.z, vy, steer, nitro, nitro_t, spin_t, wreck_t, ghost_t, drift_time, air_time, roll_len, progress, _stuck, _brake_t]:
+	for f in [pos.x, pos.y, pos.z, yaw, vel.x, vel.z, progress]:
 		b.put_float(f)
+	for f in [vy, steer, nitro, nitro_t, spin_t, wreck_t, ghost_t, drift_time, air_time, roll_len, _stuck, _brake_t, ab_cd, emp_t, shield_t, tire_t]:
+		b.put_half(f)
 	b.put_u8((F_NITRO_FULL if nitro_full else 0) | (F_NITRO_LOCKED if nitro_locked else 0) | (F_DRIFT if drifting else 0)
 		| (F_AIR if airborne else 0) | (F_NITRO_PREV if _nitro_prev else 0) | (F_BRAKE_PREV if _brake_prev else 0)
 		| (F_OUT if out else 0) | (F_FROZEN if frozen else 0))
 	b.put_u8(nitro_level | (gear << 2))
-	b.put_8(roll_dir * 2 + (1 if drift_dir > 0.0 else 0))
+	b.put_8(roll_dir * 4 + (2 if _skill_prev else 0) + (1 if drift_dir > 0.0 else 0))
 
 func read_state(b: StreamPeerBuffer) -> void:
 	pos = Vector3(b.get_float(), b.get_float(), b.get_float())
 	yaw = b.get_float()
 	vel = Vector3(b.get_float(), 0.0, b.get_float())
-	vy = b.get_float()
-	steer = b.get_float()
-	nitro = b.get_float()
-	nitro_t = b.get_float()
-	spin_t = b.get_float()
-	wreck_t = b.get_float()
-	ghost_t = b.get_float()
-	drift_time = b.get_float()
-	air_time = b.get_float()
-	roll_len = b.get_float()
 	progress = b.get_float()
-	_stuck = b.get_float()
-	_brake_t = b.get_float()
+	vy = b.get_half()
+	steer = b.get_half()
+	nitro = b.get_half()
+	nitro_t = b.get_half()
+	spin_t = b.get_half()
+	wreck_t = b.get_half()
+	ghost_t = b.get_half()
+	drift_time = b.get_half()
+	air_time = b.get_half()
+	roll_len = b.get_half()
+	_stuck = b.get_half()
+	_brake_t = minf(b.get_half(), 9.0)
+	ab_cd = b.get_half()
+	emp_t = b.get_half()
+	shield_t = b.get_half()
+	tire_t = b.get_half()
 	var f := b.get_u8()
 	nitro_full = f & F_NITRO_FULL
 	nitro_locked = f & F_NITRO_LOCKED
@@ -489,7 +558,8 @@ func read_state(b: StreamPeerBuffer) -> void:
 	gear = clampi(g >> 2, 1, 6)
 	var r := b.get_8()
 	drift_dir = 1.0 if r & 1 else -1.0
-	roll_dir = (r - (r & 1)) / 2
+	_skill_prev = r & 2
+	roll_dir = (r - (r & 3)) / 4
 	# derived values
 	s = track.wrap_s(progress)
 	idx = track.nearest(pos, int(s / track.step_len()) % track.count)

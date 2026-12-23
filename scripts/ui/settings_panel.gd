@@ -163,6 +163,7 @@ func _tips() -> void:
 		["FIRTINA", "Depo doluyken arka arkaya iki kez hızlıca dokun."],
 		["DRIFT", "Hızlıyken dönerken frene bas. Nitro dolar."],
 		["DÖNÜŞ", "Düz giderken frene iki kez hızlı dokun."],
+		["YETENEK", "Halkası dolunca yetenek tuşuna dokun (klavyede E)."],
 	]
 	var box := Control.new()
 	box.custom_minimum_size = Vector2(ROW_W, 60 + tips.size() * 56)

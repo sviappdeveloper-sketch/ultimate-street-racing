@@ -48,8 +48,45 @@ func _ready() -> void:
 	Game.settings_changed.emit()
 	check(player._on[0].bus == "Engine" and player._wind.bus == "Sfx", "loop buses")
 	check(rivals[0]._on[0].bus == "Engine", "rival engine bus")
+	_static_checks()
 	Sfx.ambience("rain")
 	Sfx.music("menu")
+
+## Every set loads, every name exists, and no rev ever needs a playback rate outside 0.75..1.35.
+func _static_checks() -> void:
+	for key in CarAudio.ENGINES:
+		var spec: Dictionary = CarAudio.ENGINES[key]
+		var points: Array[float] = []
+		points.assign(spec.rpm)
+		var rpm: float = spec.idle
+		while rpm <= spec.red * 1.01:
+			var w := CarAudio.layer_weights(rpm, points)
+			var power := 0.0
+			var layers := 0
+			for i in points.size():
+				power += w[i] * w[i]
+				if w[i] > 0.01:
+					layers += 1
+					var rate := rpm / points[i]
+					check(rate >= 0.749 and rate <= 1.351, "%s rate %.2f at %.0f rpm" % [key, rate, rpm])
+			check(absf(power - 1.0) < 0.001 and layers <= 2, "%s weights at %.0f rpm" % [key, rpm])
+			rpm += 25.0
+		var a := CarAudio.new()
+		add_child(a)
+		a.setup(true, key)
+		check(a.engine == key and a._on.size() == points.size() and a._off.size() == points.size(), "set " + key)
+		a.setup(false, key, true)
+		check(a._siren != null and a._off.is_empty(), "police rival " + key)
+		a.free()
+	for car in Game.CARS:
+		check(CarAudio.ENGINES.has(car.engine), "no sound set " + car.engine)
+	for m in ["menu", "race", "race2", "chase", "story", "free"]:
+		check(ResourceLoader.exists("res://assets/audio/music_%s.ogg" % m), "music " + m)
+	for amb in ["rain", "wind", "storm", "city", "sea"]:
+		check(ResourceLoader.exists("res://assets/audio/%s.ogg" % amb), "ambience " + amb)
+	Sfx.space("tunnel")
+	check(AudioServer.is_bus_effect_enabled(Sfx._reverb_bus, Sfx._reverb_slot), "tunnel reverb off")
+	Sfx.space("open")
 
 func _physics_process(dt: float) -> void:
 	t += dt
@@ -111,11 +148,13 @@ func _physics_process(dt: float) -> void:
 	for p in Sfx._pool + Sfx._ui_pool:
 		if p.playing and p.stream != null:
 			var n: String = p.stream.resource_path.get_file().get_basename()
+			for suffix in ["_1", "_2", "_3", "_4"]:
+				n = n.trim_suffix(suffix)
 			seen[n] = true
 	if ev == 721:
 		var count := 0
 		for p in Sfx._pool:
-			if p.playing and p.stream == Sfx._streams["wreck"]:
+			if p.playing and Sfx._streams["wreck"].has(p.stream):
 				count += 1
 		check(count == 1, "wreck played %d times" % count)
 	if ev == 900:

@@ -1,9 +1,12 @@
 extends Node
-## Renders every UI screen over a simple 3D backdrop into shots/ui2_*.png.
+## Renders every UI screen over a simple 3D backdrop into shots/ui3_*.png.
 ## xvfb-run -a -s "-screen 0 2000x960x24" godot --path . --rendering-method gl_compatibility --resolution 1600x720 res://tests/ui_shots.tscn -- [sizes|safe] [group...]
-## groups: menu settings mp hud end  (none = all)
+## groups: menu quick story chase garage settings mp hud modes end  (none = all)
 
 const FakeNet := preload("res://tests/ui_fake_net.gd")
+const FakeCareer := preload("res://tests/ui_fake_career.gd")
+
+var career: Node
 
 var suffix := ""
 var groups: PackedStringArray = []
@@ -15,6 +18,15 @@ class FakeRace extends Node:
 	var lap := 1
 	var laps := 2
 	var time := 83.42
+	var heat := 3
+	var bust := 0.0
+	var escape := 0.0
+	var time_left := -1.0
+	var targets: Array = []
+	var score := 0
+	var score_target := 0
+	var cams: Array = []
+	var objective := ""
 	var lap_time := 31.07
 	var standings: Array = []
 	var track: TrackData
@@ -44,7 +56,27 @@ func _ready() -> void:
 	var first := Game.first_run
 	Game.settings.merge(Game.DEFAULTS, true)
 	Game.first_run = false
+	var keep := {}
+	for k in ["money", "xp", "car_id", "owned", "ability", "story", "chase", "seen", "paint"]:
+		keep[k] = Game.get(k).duplicate(true) if Game.get(k) is Dictionary else Game.get(k)
+	Game.money = 48250
+	Game.xp = 2350
+	Game.car_id = "poyraz"
+	Game.owned = {"poyraz": {"up": {"motor": 2, "lastik": 1}, "paint": 0, "rim": 0, "stripe": 1, "wing": 0}, "yagiz": {"up": {}, "paint": 1, "rim": 0, "stripe": 0, "wing": 0}}
+	career = FakeCareer.install(get_tree())
+	await get_tree().process_frame
+	career.stars = {"c1_1": 3, "c1_2": 2, "c1_3": 1, "kacak/1": 3, "kacak/2": 2}
 	await _wait(0.2)
+	if _want("quick"):
+		await _quick()
+	if _want("story"):
+		await _story()
+	if _want("chase"):
+		await _chase()
+	if _want("garage"):
+		await _garage()
+	if _want("modes"):
+		await _modes()
 	if _want("menu"):
 		await _menu()
 	if _want("settings"):
@@ -58,6 +90,8 @@ func _ready() -> void:
 	Game.settings.merge(saved, true)
 	Game.race_opts.merge(saved_race, true)
 	Game.first_run = first
+	for k in keep:
+		Game.set(k, keep[k])
 	Game.save()
 	get_tree().quit()
 
@@ -113,23 +147,161 @@ func _wait(t: float) -> void:
 func _shot(name: String) -> void:
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png("res://shots/ui2_%s%s.png" % [name, suffix])
+	get_viewport().get_texture().get_image().save_png("res://shots/ui3_%s%s.png" % [name, suffix])
 
 func _menu() -> void:
-	Game.best = {Game.record_key("bogaz", Game.race_opts): 164.37}
 	var menu := MainMenu.new()
 	add_child(menu)
 	await _wait(0.5)
 	await _shot("menu")
-	menu._open_setup()
-	await _wait(0.4)
-	await _shot("setup")
-	menu._close_setup()
 	if suffix == "":
 		menu._show_choice()
 		await _wait(0.3)
 		await _shot("choice")
 	menu.queue_free()
+	await _wait(0.1)
+
+func _show(page: Control, name: String, t := 0.4) -> void:
+	add_child(page)
+	await _wait(t)
+	await _shot(name)
+
+func _quick() -> void:
+	var o := Game.race_opts.duplicate()
+	o.track = "bogaz"
+	Game.best = {Game.record_key("bogaz", o): 164.37, Game.record_key("ege", o): 191.02}
+	var s := RaceSetup.make()
+	await _show(s, "quick")
+	s.open_picker()
+	await _wait(0.4)
+	await _shot("maps")
+	if suffix == "":
+		s.picker.list.set_scroll(9999.0)
+		await _wait(0.2)
+		await _shot("maps_end")
+	s.queue_free()
+	var f := RaceSetup.make(true)
+	await _show(f, "free")
+	f.queue_free()
+	await _wait(0.1)
+
+func _story() -> void:
+	Game.seen = {}
+	var s := StoryScreen.new()
+	await _show(s, "story")
+	s.begin()
+	await _wait(1.6)
+	await _shot("dialogue")
+	if suffix == "":
+		s.dialogue.advance()
+		s.dialogue.advance()
+		s.dialogue.advance()
+		s.dialogue.advance()
+		await _wait(1.6)
+		await _shot("dialogue_player")
+		s.handle_back()
+		s.show_chapter(1)
+		await _wait(0.2)
+		await _shot("story_locked")
+	s.queue_free()
+	await _wait(0.1)
+
+func _chase() -> void:
+	var s := ChaseScreen.make()
+	await _show(s, "chase")
+	s.show_side("kacak")
+	await _wait(0.2)
+	await _shot("chase_kacak")
+	s.show_side("polis")
+	await _wait(0.2)
+	await _shot("chase_polis")
+	s.queue_free()
+	await _wait(0.1)
+
+func _garage() -> void:
+	GarageScreen.tab = 0
+	var s := GarageScreen.new()
+	await _show(s, "garage_cars")
+	s.browse("falkon")
+	await _wait(0.2)
+	await _shot("garage_buy")
+	if suffix == "":
+		s.browse("golge")
+		await _wait(0.2)
+		await _shot("garage_locked")
+	for t in [1, 2, 3]:
+		s.show_tab(t)
+		await _wait(0.2)
+		await _shot("garage_" + ["up", "look", "skill"][t - 1])
+		if suffix != "":
+			break
+	GarageScreen.tab = 0
+	s.queue_free()
+	await _wait(0.1)
+
+func _modes() -> void:
+	for plan in [["kacak", "buttons"], ["polis", "easy"], ["drift", "wheel"], ["hiz", "buttons"], ["serbest", "tilt"]]:
+		var mode: String = plan[0]
+		if suffix != "" and not mode in ["kacak", "polis"]:
+			continue
+		Game.settings.control = plan[1]
+		Game.settings.lefty = false
+		Game.settings.btn_scale = 1.0
+		var race := _race()
+		race.mode = mode
+		var p: CarSim = race.player
+		p.ability = "kalkan" if mode == "polis" else "sok"
+		p.ab_max = 20.0
+		p.ab_cd = 7.3 if mode == "polis" else 0.0
+		race.tags = []
+		match mode:
+			"kacak":
+				race.bust = 0.72
+				race.escape = 0.18
+				race.time_left = 74.2
+				p.hp = 0.55
+			"polis":
+				race.time_left = 8.4
+				p.hp = 0.9
+				race.targets = [{"name": "Kara Kartal", "hp": 0.62, "caught": false, "dist": 45.0, "color": Color(0.9, 0.5, 0.05)},
+					{"name": "Tilki", "hp": 0.0, "caught": true, "dist": 0.0, "color": Color(0.3, 0.8, 0.4)},
+					{"name": "Demir Yumruk", "hp": 1.0, "caught": false, "dist": 210.0, "color": Color(0.8, 0.1, 0.1)}]
+				p.shield_t = 3.2
+			"drift":
+				race.score = 8450
+				race.score_target = 20000
+				p.chain = 1265.0
+				p.combo = 3.2
+				p.drifting = true
+			"hiz":
+				race.score_target = 1200
+				race.cams = [{"s": 1.0, "speed": 212.0}, {"s": 2.0, "speed": -1.0}, {"s": 3.0, "speed": -1.0}]
+			"serbest":
+				race.standings = [race.standings[1]]
+		var hud := RaceHud.new()
+		add_child(hud)
+		hud.bind(race)
+		hud.controls._hint_t = 0.0
+		await _wait(0.4)
+		if mode == "hiz":
+			race.cams[1].speed = 247.0
+			await _wait(0.45)
+		await _shot("hud_" + mode)
+		if mode == "kacak" and suffix == "":
+			race.state = "countdown"
+			race.objective = "90 saniye içinde polisin görüş alanından çık"
+			race.bust = 0.0
+			p.hp = 1.0
+			hud.countdown(3)
+			await _wait(0.5)
+			await _shot("hud_objective")
+		if mode == "serbest" and suffix == "":
+			p.ev_near = true
+			await _wait(0.45)
+			await _shot("hud_near")
+		hud.queue_free()
+		race.queue_free()
+		await _wait(0.1)
 
 func _settings() -> void:
 	SettingsPanel.tab = 0
@@ -275,6 +447,9 @@ func _hud() -> void:
 		Game.settings.auto_gas = scheme == "tilt"
 		var tag := "hud_%s%s%s" % [scheme, "_solak" if lefty else "", "_buyuk" if plan[2] > 1.0 else ""]
 		var race := _race()
+		race.player.set("ability", "turbo" if scheme != "easy" else "kalkan")
+		race.player.set("ab_max", 20.0)
+		race.player.set("ab_cd", 9.0 if scheme == "wheel" else 0.0)
 		var hud := RaceHud.new()
 		add_child(hud)
 		hud.bind(race)
@@ -340,3 +515,30 @@ func _end() -> void:
 	], {"track": "Boğaz Gecesi", "new_record": false, "is_net": true, "mode": "eleme"})
 	await _wait(1.0)
 	await _shot("results_net")
+	res.queue_free()
+	await _wait(0.1)
+	res = ResultsScreen.new()
+	add_child(res)
+	res.next_event.connect(func(_o: Dictionary) -> void: pass)
+	career.stars["c1_4"] = 3
+	res.show_results([
+		{"pos": 1, "name": "Oyuncu", "color": Color(0.02, 0.2, 0.75), "is_player": true, "time": 163.02, "best_lap": 80.4},
+		{"pos": 2, "name": "Kaan", "color": Color(0.85, 0.08, 0.06), "is_player": false, "time": 164.9, "best_lap": 81.2},
+		{"pos": 3, "name": "Baran", "color": Color(0.95, 0.62, 0.05), "is_player": false, "time": 166.0, "best_lap": 82.95},
+		{"pos": 4, "name": "Mert", "color": Color(0.8, 0.84, 0.88), "is_player": false, "time": 170.4, "best_lap": 83.0},
+	], {"track": "Haliç Turu", "new_record": true, "mode": "klasik", "event": "c1_4", "stars": 3, "money": 5400, "xp": 240, "unlocked": ["c1_5", "golge"]})
+	await _wait(0.3)
+	await _shot("results_talk")
+	res.dialogue.finish()
+	await _wait(2.0)
+	await _shot("results_story")
+	res.queue_free()
+	await _wait(0.1)
+	res = ResultsScreen.new()
+	add_child(res)
+	res.show_results([{"pos": 1, "name": "Oyuncu", "color": Color.BLUE, "is_player": true, "time": 88.4, "best_lap": -1.0}],
+		{"track": "Konteyner Limanı", "mode": "kacak", "chase": "kacak/3", "stars": 0, "money": 400, "xp": 40})
+	if res.dialogue:
+		res.dialogue.finish()
+	await _wait(2.0)
+	await _shot("results_caught")

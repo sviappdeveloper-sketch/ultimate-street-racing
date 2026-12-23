@@ -1,94 +1,105 @@
 class_name MainMenu
 extends CanvasLayer
-## Garage screen. The centre-right stays clear for the 3D car behind it.
+## The hub. The 3D showroom car stays visible behind it; every other menu page opens from here.
 
-signal play_pressed
-signal paint_changed
+signal start_race(opts: Dictionary)   ## opts like Game.race_opts, plus `event` or `chase`
 signal multiplayer_pressed
+signal look_changed                   ## read preview_look()
+signal garage(on: bool)
+signal paint_changed
+## Old start signal; emitted only when nothing listens to start_race.
+signal play_pressed
 
-const TRACK := "bogaz"
+## Where to reopen after a race started from that page ("story", "chase:kacak", ...).
+static var return_to := ""
+
+var screen: UiScreen            # the open page, or null
+var settings: SettingsPanel
 
 var _root: Control
-var _settings: SettingsPanel
-var _setup: RaceSetup
-var _trk: Control
+var _shade_layer: Control
 var _choice: Control
-var _bars: Array[UiWidgets.StatBar] = []
-var _car_name: Label
-var _swatches: Array[UiWidgets.Swatch] = []
+var _car_card: Control
+var _wallet: Control
+var _look := {}
+var _tiles := {}
+var _back_frame := -1
+var _back_used := false
 
 func _ready() -> void:
-	var shade := Control.new()
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(shade)
-	UiTheme.full(shade)
-	_shade(shade, Rect2(0, 0, 0.5, 1), Vector2(0, 0), Vector2(1, 0), 0.82)
-	_shade(shade, Rect2(0, 0.55, 1, 0.45), Vector2(0, 1), Vector2(0, 0), 0.7)
+	_shade_layer = Control.new()
+	_shade_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_shade_layer)
+	UiTheme.full(_shade_layer)
+	_shade(_shade_layer, Rect2(0, 0, 0.45, 1), Vector2(0, 0), Vector2(1, 0), 0.75)
+	_shade(_shade_layer, Rect2(0, 0.55, 1, 0.45), Vector2(0, 1), Vector2(0, 0), 0.85)
 
 	_root = UiTheme.safe_root(self)
 	var mark := UiWidgets.Wordmark.new()
 	_root.add_child(mark)
-	UiTheme.place(mark, Vector2(0, 0), Vector2(40, 24), Vector2(640, 176))
+	UiTheme.place(mark, Vector2(0, 0), Vector2(36, 18), Vector2(640, 176))
+	mark.scale = Vector2(0.78, 0.78)
 
-	var gear := UiTheme.button("AYARLAR", _open_settings, "", Vector2(220, 72))
+	var gear := UiTheme.button("AYARLAR", open_settings, "", Vector2(200, 78))
 	_root.add_child(gear)
-	UiTheme.place(gear, Vector2(1, 0), Vector2(-270, 30), Vector2(216, 72))
+	UiTheme.place(gear, Vector2(1, 0), Vector2(-232, 24), Vector2(200, 78))
+	_wallet = Control.new()
+	_wallet.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_wallet)
+	UiTheme.place(_wallet, Vector2(1, 0), Vector2(-552, 24), Vector2(300, 78))
+	_wallet.draw.connect(UiScreen.paint_wallet.bind(_wallet))
 
-	# car card
-	var card := VBoxContainer.new()
-	card.add_theme_constant_override("separation", 4)
-	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(card)
-	UiTheme.place(card, Vector2(0, 0), Vector2(48, 224), Vector2(500, 260))
-	_car_name = UiTheme.label("", 56, UiTheme.TEXT, true, true)
-	card.add_child(_car_name)
-	for t in ["SON HIZ", "HIZLANMA", "YOL TUTUŞU", "NİTRO"]:
-		var bar := UiWidgets.StatBar.new(t)
-		bar.custom_minimum_size = Vector2(500, 40)
-		card.add_child(bar)
-		_bars.append(bar)
+	_car_card = Control.new()
+	_car_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_car_card)
+	UiTheme.place(_car_card, Vector2(0, 1), Vector2(36, -404), Vector2(330, 80))
+	_car_card.draw.connect(_paint_car)
+	var gar := UiTheme.button("GARAJ", open_garage, "", Vector2(250, 84))
+	gar.add_theme_font_size_override("font_size", 40)
+	_root.add_child(gar)
+	UiTheme.place(gar, Vector2(0, 1), Vector2(36, -314), Vector2(250, 84))
 
-	# paint
-	var cap := UiTheme.label("RENK", 24, UiTheme.MUTED, false, true)
-	_root.add_child(cap)
-	UiTheme.place(cap, Vector2(0, 1), Vector2(48, -214), Vector2(200, 32))
-	# two rows leave room for the buttons on narrow screens
-	var row := GridContainer.new()
-	row.columns = 5
-	row.add_theme_constant_override("h_separation", 6)
-	row.add_theme_constant_override("v_separation", 0)
+	# the mode row along the bottom; the story is the one amber button
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
 	_root.add_child(row)
-	UiTheme.place(row, Vector2(0, 1), Vector2(44, -176), Vector2(360, 152))
-	var group := ButtonGroup.new()
-	for i in Game.PAINTS.size():
-		var sw := UiWidgets.Swatch.new(Game.PAINTS[i])
-		sw.button_group = group
-		sw.button_pressed = i == Game.paint
-		sw.pressed.connect(_pick_paint.bind(i))
-		row.add_child(sw)
-		_swatches.append(sw)
+	row.anchor_top = 1.0
+	row.anchor_bottom = 1.0
+	row.anchor_right = 1.0
+	row.offset_left = 26
+	row.offset_right = -26
+	row.offset_top = -212
+	row.offset_bottom = -26
+	for t in [["chase", "KOVALAMACA", "Kaçak ya da polis", open_chase.bind("")],
+			["quick", "HIZLI YARIŞ", "%d pist, 5 mod" % TrackDefs.all().size(), open_quick.bind(false)],
+			["free", "SERBEST SÜRÜŞ", "Bitiş yok, gez", open_quick.bind(true)],
+			["multi", "ÇOK OYUNCULU", "Arkadaşlarınla", func() -> void: multiplayer_pressed.emit()],
+			["story", "EFSANE MODU", "", open_story]]:
+		var tile := ModeTile.new(t[0], t[1], t[2])
+		tile.pressed.connect(func() -> void:
+			Sfx.play("click")
+			t[3].call())
+		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tile.size_flags_stretch_ratio = 1.5 if t[0] == "story" else 1.0
+		row.add_child(tile)
+		_tiles[t[0]] = tile
 
-	# track card and race button
-	var trk := Control.new()
-	_trk = trk
-	trk.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(trk)
-	UiTheme.place(trk, Vector2(1, 1), Vector2(-500, -320), Vector2(460, 140))
-	trk.draw.connect(_paint_track.bind(trk))
-	var multi := UiTheme.button("ÇOK OYUNCULU", func() -> void: multiplayer_pressed.emit(), "Ghost", Vector2(340, 130))
-	multi.add_theme_font_size_override("font_size", 42)
-	_root.add_child(multi)
-	UiTheme.place(multi, Vector2(1, 1), Vector2(-844, -162), Vector2(340, 130))
-	var go := UiTheme.button("YARIŞ", _open_setup, "Primary", Vector2(436, 130))
-	go.add_theme_font_size_override("font_size", 82)
-	_root.add_child(go)
-	UiTheme.place(go, Vector2(1, 1), Vector2(-488, -162), Vector2(436, 130))
-
-	_refresh_car()
+	refresh()
 	_root.modulate.a = 0.0
 	_root.create_tween().tween_property(_root, "modulate:a", 1.0, 0.25)
 	if Game.first_run:
 		_show_choice()
+	elif return_to != "":
+		_reopen.call_deferred(return_to)
+		return_to = ""
+
+func _reopen(where: String) -> void:
+	if where == "story":
+		open_story()
+	elif where.begins_with("chase"):
+		open_chase(where.get_slice(":", 1))
+	elif where == "quick" or where == "free":
+		open_quick(where == "free")
 
 func _shade(parent: Control, anchors: Rect2, from: Vector2, to: Vector2, alpha: float) -> void:
 	var g := Gradient.new()
@@ -111,78 +122,118 @@ func _shade(parent: Control, anchors: Rect2, from: Vector2, to: Vector2, alpha: 
 	t.anchor_right = anchors.end.x
 	t.anchor_bottom = anchors.end.y
 
-func _paint_track(c: Control) -> void:
-	var def := TrackDefs.get_def(TRACK)
-	UiTheme.slab(c, Rect2(0, 0, 460, 140), UiTheme.PANEL)
-	UiTheme.slab(c, Rect2(0, 0, 40, 140), UiTheme.ACCENT)
-	UiTheme.text(c, Vector2(52, 32), "PİST", 22, UiTheme.ACCENT, UiTheme.font(false, true))
-	UiTheme.text(c, Vector2(48, 77), str(def.title), 48, UiTheme.TEXT, UiTheme.font(true, true))
-	var mode: String = Game.race_opts.mode
-	UiTheme.text(c, Vector2(42, 120), "ELEME" if mode == "eleme" else "%d TUR" % Game.race_opts.laps, 28, UiTheme.MUTED, UiTheme.font(false, true))
-	var best := RaceSetup.best_time(Game.race_opts)
-	UiTheme.text(c, Vector2(420, 120), "EN İYİ  " + (UiTheme.time_text(best) if best > 0.0 else "--:--.--"), 28,
-		UiTheme.TEXT, UiTheme.font(false, true, true), 2)
-	# outline of the circuit
-	var pts := PackedVector2Array()
-	var lo := Vector2(INF, INF)
-	var hi := -lo
-	for p in def.points:
-		var v := Vector2(p[0], p[2])
-		pts.append(v)
-		lo = lo.min(v)
-		hi = hi.max(v)
-	var k := minf(100.0 / (hi.x - lo.x), 76.0 / (hi.y - lo.y))
-	for i in pts.size():
-		pts[i] = Vector2(378, 50) + (pts[i] - (lo + hi) * 0.5) * k
-	pts.append(pts[0])
-	c.draw_polyline(pts, UiTheme.TEXT, 3.5, true)
-	c.draw_circle(pts[0], 6.0, UiTheme.ACCENT)
+func _paint_car() -> void:
+	var st := Game.my_stats()
+	var c := _car_card
+	var f := UiTheme.font(true, true)
+	UiTheme.text(c, Vector2(0, 46), UiTheme.upper(str(st.name)), 50, UiTheme.TEXT, f)
+	UiTheme.slab(c, Rect2(0, 56, 46, 28), UiTheme.ACCENT)
+	UiTheme.text(c, Vector2(23, 79), str(st.class), 26, UiTheme.INK, f, 1, false)
+	UiTheme.text(c, Vector2(58, 79), "GÜÇ %d" % Game.power(st), 26, UiTheme.MUTED, UiTheme.font(false, true))
 
-func _refresh_car() -> void:
-	var car: Dictionary = Game.CARS[0]
-	_car_name.text = str(car.name).to_upper()
-	_bars[0].set_value(car.top_kmh / 380.0, "%d" % int(car.top_kmh))
-	var scores := [car.accel / 24.0, car.grip / 10.0, car.nitro / 1.4]
-	for i in 3:
-		_bars[i + 1].set_value(scores[i], "%d" % roundi(clampf(scores[i], 0.0, 1.0) * 100.0))
+## Numbers shown on the hub are read again after a page closes.
+func refresh() -> void:
+	_wallet.queue_redraw()
+	_car_card.queue_redraw()
+	var stars := 0
+	var total := 0
+	var chapter := 1
+	var chapters := UiCareer.chapters()
+	for i in chapters.size():
+		if chapters[i].get("open", false):
+			chapter = i + 1
+		for e in chapters[i].get("events", []):
+			stars += int(UiCareer.event(str(e.id)).get("stars", 0))
+			total += 3
+	_tiles.story.info = "Bölüm %d  ·  %d/%d yıldız" % [chapter, stars, total] if total > 0 else "Hikâyeli yarış serisi"
+	_tiles.story.queue_redraw()
 
-func _pick_paint(i: int) -> void:
-	Sfx.play("click")
-	if Game.paint == i:
-		return
-	Game.paint = i
-	Game.save()
+## The look the showroom should show: CarVisual.setup_car format.
+func preview_look() -> Dictionary:
+	return _look if not _look.is_empty() else GarageScreen.look_of(Game.car_id)
+
+func _set_look(look: Dictionary) -> void:
+	_look = look
+	look_changed.emit()
 	paint_changed.emit()
 
-func _open_settings() -> void:
-	if _settings:
-		return
-	_settings = SettingsPanel.new()
+# ---------------------------------------------------------------- pages
+
+func _open(page: UiScreen) -> void:
+	screen = page
 	_root.visible = false
-	add_child(_settings)
-	_settings.closed.connect(_close_settings)
+	add_child(page)
+	page.closed.connect(close_screen)
 
-func _close_settings() -> void:
-	if _settings:
-		_settings.queue_free()
-		_settings = null
-	_root.visible = true
-
-func _open_setup() -> void:
-	if _setup:
+func close_screen() -> void:
+	if screen == null:
 		return
-	_setup = RaceSetup.new()
-	_root.visible = false
-	add_child(_setup)
-	_setup.closed.connect(_close_setup)
-	_setup.start.connect(func() -> void: play_pressed.emit())
-
-func _close_setup() -> void:
-	if _setup:
-		_setup.queue_free()
-		_setup = null
+	var was_garage := screen is GarageScreen
+	remove_child(screen)
+	screen.queue_free()
+	screen = null
 	_root.visible = true
-	_trk.queue_redraw()
+	_shade_layer.visible = true
+	if was_garage:
+		_set_look({})
+		garage.emit(false)
+	refresh()
+
+func open_story() -> void:
+	if screen:
+		return
+	var s := StoryScreen.new()
+	_open(s)
+	s.start.connect(_start.bind("story"))
+
+func open_chase(side := "") -> void:
+	if screen:
+		return
+	var s := ChaseScreen.make(side)
+	_open(s)
+	s.start.connect(func(o: Dictionary) -> void: _start(o, "chase:" + s.side))
+
+func open_quick(free := false) -> void:
+	if screen:
+		return
+	var s := RaceSetup.make(free)
+	_open(s)
+	s.start.connect(func() -> void: _start(s.opts.duplicate(), "free" if free else "quick"))
+
+func open_garage() -> void:
+	if screen:
+		return
+	var s := GarageScreen.new()
+	s.look.connect(_set_look)
+	_shade_layer.visible = false
+	_open(s)
+	garage.emit(true)
+
+func _start(opts: Dictionary, from: String) -> void:
+	return_to = from
+	if start_race.get_connections().is_empty():
+		# a story or chase id must not stick to the next quick race
+		for k in ["event", "chase", "title", "target", "heat", "seconds", "targets"]:
+			Game.race_opts.erase(k)
+		for k in opts:
+			Game.race_opts[k] = opts[k]
+		play_pressed.emit()
+	else:
+		start_race.emit(opts)
+
+func open_settings() -> void:
+	if settings:
+		return
+	settings = SettingsPanel.new()
+	_root.visible = false
+	add_child(settings)
+	settings.closed.connect(close_settings)
+
+func close_settings() -> void:
+	if settings:
+		settings.queue_free()
+		settings = null
+	_root.visible = true
 
 func _show_choice() -> void:
 	_choice = ColorRect.new()
@@ -219,16 +270,96 @@ func _choose(kind: String) -> void:
 
 ## True when the back button was used up closing an overlay (the app must not quit then).
 func handle_back() -> bool:
-	if _settings:
-		_close_settings()
+	# the app and this node both pass the press on; it counts once
+	if Engine.get_process_frames() == _back_frame:
+		return _back_used
+	_back_frame = Engine.get_process_frames()
+	_back_used = _go_back()
+	return _back_used
+
+func _go_back() -> bool:
+	if settings:
+		close_settings()
 		return true
-	if _setup:
-		_close_setup()
+	if screen:
+		if not screen.handle_back():
+			close_screen()
 		return true
 	# the multiplayer screen handles its own back press
 	var mp := get_tree().get_first_node_in_group("ui_multiplayer") if is_inside_tree() else null
 	return mp != null and mp.visible
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and visible:
 		handle_back.call_deferred()
+
+## A mode button of the hub: line icon, name and one short line.
+class ModeTile extends Button:
+	var kind := ""
+	var title := ""
+	var info := ""
+
+	func _init(k: String, t: String, d: String) -> void:
+		kind = k
+		title = t
+		info = d
+		focus_mode = Control.FOCUS_NONE
+		custom_minimum_size = Vector2(240, 186)
+		for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+			add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		UiTheme.press_fx(self)
+
+	func _draw() -> void:
+		var main := kind == "story"
+		var fill := UiTheme.ACCENT if main else UiTheme.PANEL
+		if is_pressed():
+			fill = UiTheme.ACCENT_HI if main else Color(0.13, 0.16, 0.27, 0.95)
+		var r := Rect2(Vector2.ZERO, size)
+		UiTheme.slab(self, r, fill, 0.09, Color.TRANSPARENT if main else UiTheme.LINE)
+		draw_line(Vector2(3, size.y - 3), Vector2(size.x - size.y * 0.09, size.y - 3), Color(0.62, 0.36, 0.0) if main else Color(1, 1, 1, 0.22), 6.0 if main else 3.0)
+		var ink := UiTheme.INK if main else UiTheme.TEXT
+		var mid := size.x * 0.5
+		_icon(Vector2(mid + 6, 54), UiTheme.INK if main else UiTheme.ACCENT)
+		var f := UiTheme.font(true, true)
+		var s := 56 if main else 38
+		while s > 24 and UiTheme.text_width(title, s, f) > size.x - 30.0:
+			s -= 2
+		UiTheme.text(self, Vector2(mid, 134), title, s, ink, f, 1, not main)
+		var sf := UiTheme.font(false, true)
+		var t := 24
+		while t > 16 and UiTheme.text_width(info, t, sf) > size.x - 34.0:
+			t -= 1
+		UiTheme.text(self, Vector2(mid - 6, 166), info, t, Color(UiTheme.INK, 0.8) if main else UiTheme.MUTED, sf, 1, false)
+
+	func _icon(c: Vector2, col: Color) -> void:
+		match kind:
+			"story":
+				# a road running into a cup
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-30, -34), c + Vector2(30, -34), c + Vector2(20, -4), c + Vector2(0, 6), c + Vector2(-20, -4)]), col)
+				draw_arc(c + Vector2(-29, -22), 12, PI * 0.5, PI * 1.5, 12, col, 6.0, true)
+				draw_arc(c + Vector2(29, -22), 12, -PI * 0.5, PI * 0.5, 12, col, 6.0, true)
+				draw_rect(Rect2(c.x - 5, c.y + 4, 10, 18), col)
+				draw_rect(Rect2(c.x - 22, c.y + 20, 44, 9), col)
+			"chase":
+				# two cars' tail: speed chevrons behind a beacon
+				draw_arc(c + Vector2(0, 8), 24, PI, TAU, 20, col, 8.0, true)
+				draw_rect(Rect2(c.x - 34, c.y + 10, 68, 11), col)
+				for a in [-2.5, -PI * 0.5, -0.65]:
+					draw_line(c + Vector2(0, 8) + Vector2.from_angle(a) * 32, c + Vector2(0, 8) + Vector2.from_angle(a) * 46, col, 6.0, true)
+			"quick":
+				# chequered flag
+				draw_line(c + Vector2(-34, -30), c + Vector2(-34, 28), col, 7.0)
+				for x in 4:
+					for y in 3:
+						draw_rect(Rect2(c.x - 30 + x * 16, c.y - 30 + y * 14, 16, 14), col if (x + y) % 2 == 0 else Color(col, 0.25))
+			"free":
+				# an open road to the horizon
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-44, 28), c + Vector2(-8, -18), c + Vector2(8, -18), c + Vector2(44, 28)]), Color(col, 0.3))
+				for i in 3:
+					draw_rect(Rect2(c.x - 3, c.y - 12 + i * 15, 6, 8 + i), col)
+				draw_line(c + Vector2(-44, 28), c + Vector2(-8, -18), col, 5.0, true)
+				draw_line(c + Vector2(44, 28), c + Vector2(8, -18), col, 5.0, true)
+				draw_arc(c + Vector2(0, -18), 14, PI, TAU, 16, col, 5.0, true)
+			"multi":
+				UiTheme.helmet(self, c + Vector2(-22, 2), 24.0, col, UiTheme.INK)
+				UiTheme.helmet(self, c + Vector2(20, -6), 28.0, Color(col, 1.0), UiTheme.INK)

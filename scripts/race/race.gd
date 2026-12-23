@@ -38,6 +38,16 @@ var elim_left := -1.0
 var tags: Array = []
 var is_net := false
 var net_status := ""
+var title := ""
+var objective := ""
+var heat := 0
+var bust := 0.0
+var escape := 0.0
+var time_left := -1.0
+var targets: Array = []
+var score := 0.0
+var score_target := 0.0
+var cams: Array = []
 var ping := -1
 
 var ais: Array = []          # AiDriver per rival, null for people
@@ -60,28 +70,145 @@ var _drift_toast := false
 var _order_t := 0.0
 var _skip := false
 var _go_seen := false
-var _hist_brake := 0.0
+var looks: Array = []
+var traffic_vis: Array = []
+var _strip_n := -1
+var _slow := 0.0             # slow-motion moment after a takedown, seconds of real time
+var _near_n := 0
+var _start_s := 0.0
 
 func setup(t: TrackData, w: TrackWorld, player_color: Color, player_name: String, o: Dictionary = {}) -> void:
 	opts = Game.RACE_DEFAULTS.duplicate()
 	opts.merge(o, true)
-	var rivals: int = 0 if opts.mode == "zaman" else (3 if opts.mode == "eleme" else int(opts.rivals))
+	var story: String = opts.get("event", opts.get("chase", ""))
+	var m: String = opts.mode
+	var n := 0
+	match m:
+		"klasik":
+			n = int(opts.rivals)
+		"eleme":
+			n = maxi(int(opts.rivals), 2)
+		"kacak":
+			n = [2, 2, 3, 3, 4][clampi(int(opts.get("heat", 1)), 1, 5) - 1]
+		"polis":
+			n = clampi(int(opts.get("targets", 1)), 1, 4)
+	var mine := Game.my_stats() if m != "polis" else Game.car_stats("devriye")
+	var foe := _rival_stats(story, mine, m)
 	var stats := []
-	for i in rivals + 1:
-		stats.append(Game.CARS[0])
-	me = rivals
-	for i in rivals:
-		infos.append({"name": Game.RIVALS[i].name, "color": Game.RIVALS[i].color, "is_player": false, "slot": -1})
-	infos.append({"name": player_name, "color": player_color, "is_player": true, "slot": 0})
+	me = n
+	var boss := {}
+	if opts.has("event") and Career.event(story).get("boss", false):
+		boss = StoryData.CHAPTERS[Career.event(story).chapter].boss
+	var used := [Game.paint]
+	for i in n:
+		var st := foe.duplicate()
+		var look := _rival_look(st, i, used)
+		var nm: String = Game.RIVALS[i % 3].name
+		var skill: float = 1.0 - 0.025 * i
+		if m == "kacak":
+			look = {"body": "devriye", "paint": Color(0.02, 0.05, 0.25), "rim": 0, "stripe": 0, "wing": 0, "helmet": Color(0.9, 0.92, 0.95), "police": true}
+			nm = "Devriye %d" % (i + 1)
+		elif m == "polis":
+			nm = ["Kaçak", "2. araç", "3. araç", "4. araç"][i]
+		elif not boss.is_empty():
+			nm = boss.nick
+			look.body = Game.car_def(boss.car).body
+			look.paint = boss.helmet
+			look.helmet = boss.helmet
+			skill = 1.02
+		infos.append({"name": nm, "color": look.paint, "is_player": false, "slot": -1, "skill": skill})
+		looks.append(look)
+		stats.append(st)
+	var my_look := Game.my_look("devriye" if m == "polis" else "")
+	infos.append({"name": player_name, "color": player_color if m != "polis" else Color(0.1, 0.45, 0.95), "is_player": true, "slot": 0})
+	looks.append(my_look)
+	stats.append(mine)
 	_build(t, w, stats)
+	var base := _rival_skill(story)
+	var kinds := Game.ABILITIES.keys()
 	for i in total:
 		if i == me:
 			ais.append(null)
+			core.set_ability(i, Game.ability if m != "polis" else "civi")
 			continue
 		var ai := AiDriver.new()
-		ai.setup(cars[i], Game.RIVALS[i].skill * float(Game.LEVEL_SKILL[opts.level]), randi())
-		ai.perfect = Game.LEVEL_PERFECT[opts.level]
+		ai.setup(cars[i], infos[i].skill * base, randi())
+		ai.perfect = clampf((base - 0.88) * 5.0, 0.03, 0.8)
+		ai.core = core
+		if m == "kacak":
+			ai.hunt = player
+			core.set_ability(i, ["sok", "civi"][i % 2] if int(opts.get("heat", 1)) >= 2 else "")
+		else:
+			core.set_ability(i, kinds[randi() % kinds.size()] if base > 0.93 or m == "polis" else "")
 		ais.append(ai)
+	if m == "kacak" or m == "polis":
+		core.setup_chase(me)
+		for i in total:
+			_prev[i] = _pose(cars[i])
+			_curr[i] = _prev[i]
+	_describe(story)
+
+## Quick races scale with the player's own car and level, the story has its own curve.
+func _rival_stats(story: String, mine: Dictionary, m: String) -> Dictionary:
+	var st: Dictionary = {}
+	if story != "" and not opts.has("chase"):
+		return Career.rival_stats(story)
+	var u := 1.0
+	match m:
+		"kacak":
+			u = 0.985 + 0.014 * int(opts.get("heat", 1))
+		"polis":
+			u = 0.86 + 0.022 * int(opts.get("heat", 1))
+		_:
+			u = [0.955, 0.985, 1.005][int(opts.level)] + minf(Game.level(), 25) * 0.0012
+	for k in ["top_kmh", "accel", "grip", "handling", "nitro"]:
+		st[k] = mine[k] * (u if k != "handling" else 1.0)
+	return st
+
+func _rival_skill(story: String) -> float:
+	if story != "":
+		return Career.rival_skill(story)
+	return float(Game.LEVEL_SKILL[int(opts.level)]) * (0.985 + minf(Game.level(), 25) * 0.0014)
+
+func _rival_look(st: Dictionary, i: int, used: Array) -> Dictionary:
+	# a body that suits the strength of the car
+	var best := []
+	for c in Game.CARS:
+		best.append([absf(c.top_kmh - st.top_kmh) + randf() * 26.0, c])
+	best.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+	var p := randi() % Game.PAINTS.size()
+	while p in used:
+		p = (p + 1) % Game.PAINTS.size()
+	used.append(p)
+	return {"body": best[i % 3][1].body, "paint": Game.PAINTS[p], "rim": randi() % 5, "stripe": randi() % 6, "wing": randi() % 3,
+		"helmet": Game.PAINTS[(p + 3) % Game.PAINTS.size()], "police": false}
+
+func _describe(story: String) -> void:
+	title = opts.get("title", "")
+	var e: Dictionary = Career.event(story) if story != "" else {}
+	var tg := float(e.get("target", opts.get("target", 0)))
+	match String(opts.mode):
+		"klasik":
+			objective = "Rakibini geç" if total == 2 else ("İlk %d'e gir" % int(tg) if story != "" and tg > 1.0 else "Birinci ol")
+		"eleme":
+			objective = "Sona kalma"
+		"zaman":
+			objective = "%s altında bitir" % _clock_text(tg) if tg > 0.0 else "En iyi süreni geç"
+		"drift":
+			score_target = tg
+			objective = "%d drift puanı topla" % int(tg) if tg > 0.0 else "Drift puanı topla"
+		"hiz":
+			score_target = tg
+			objective = "5 kamerada toplam %d km/h" % int(tg) if tg > 0.0 else "5 hız kamerasından en hızlı geç"
+		"kacak":
+			objective = "%d saniye yakalanma ya da izini kaybettir" % int(opts.get("seconds", 90))
+		"polis":
+			objective = "Süre bitmeden %d aracı durdur" % (total - 1) if total > 2 else "Süre bitmeden aracı durdur"
+		"serbest":
+			objective = "Dilediğin gibi sür"
+
+func _clock_text(t: float) -> String:
+	return "%d:%05.2f" % [int(t) / 60, fmod(t, 60.0)]
 
 func setup_net(t: TrackData, w: TrackWorld, net: NetClient, msg: Dictionary) -> void:
 	is_net = true
@@ -94,8 +221,15 @@ func setup_net(t: TrackData, w: TrackWorld, net: NetClient, msg: Dictionary) -> 
 		if mine:
 			me = i
 		infos.append({"name": str(g.name), "color": Game.PAINTS[int(g.paint)], "is_player": mine, "slot": int(g.slot)})
-		stats.append(Game.CARS[0])
+		var lk := NetConfig.clean_look(g.get("look"))
+		lk["paint"] = Game.PAINTS[int(g.paint)]
+		lk["helmet"] = Game.PAINTS[(int(g.paint) + 3) % Game.PAINTS.size()]
+		lk["police"] = false
+		looks.append(lk)
+		stats.append(Game.car_stats("falkon"))
 	_build(t, w, stats)
+	for i in total:
+		core.set_ability(i, str(msg.grid[i].get("skill", "")))
 	_pred = NetPredictor.new()
 	_pred.setup(core, me, net)
 	net.snapshot.connect(_on_snapshot)
@@ -113,6 +247,7 @@ func _build(t: TrackData, w: TrackWorld, stats: Array) -> void:
 	core = RaceCore.new()
 	core.setup(t, stats.size(), opts, stats)
 	cars = core.cars
+	core.hero = me
 	player = cars[me]
 	laps = core.laps
 	total = cars.size()
@@ -123,13 +258,16 @@ func _build(t: TrackData, w: TrackWorld, stats: Array) -> void:
 	for i in total:
 		var v := CarVisual.new()
 		add_child(v)
-		v.setup(infos[i].color, i == me)
+		if v.has_method("setup_car"):
+			v.call("setup_car", looks[i], i == me)
+		else:
+			v.setup(infos[i].color, i == me)
 		if v.has_method("set_headlights"):
 			v.set_headlights(true)
 		visuals.append(v)
 		var a := CarAudio.new()
 		v.add_child(a)
-		a.setup(i == me)
+		_setup_audio(a, i)
 		audios.append(a)
 		_prev.append(_pose(cars[i]))
 		_curr.append(_pose(cars[i]))
@@ -144,10 +282,33 @@ func _build(t: TrackData, w: TrackWorld, stats: Array) -> void:
 	hud.visible = false
 	hud.pause_pressed.connect(func() -> void: pause_requested.emit())
 	world.set_start_lights(0)
-	Sfx.ambience("rain" if opts.weather == "yagmur" else "")
+	Sfx.ambience({"yagmur": "rain", "firtina": "storm", "kar": "wind"}.get(opts.weather, ""))
+	cams = core.cams
+	if world.has_method("set_speed_cams"):
+		world.call("set_speed_cams", cams.map(func(c: Dictionary) -> float: return c.s))
+		world.call("set_roadblocks", [])
+		world.call("set_strips", [])
+	for q in core.traffic:
+		var tv := TrafficVisual.new()
+		add_child(tv)
+		tv.setup(q.type, Game.PAINTS[randi() % Game.PAINTS.size()])
+		tv.visible = false
+		traffic_vis.append(tv)
 	_update_order()
 
+func _setup_audio(a: CarAudio, i: int) -> void:
+	var eng := "v10"
+	for c in Game.CARS + [Game.COP_CAR]:
+		if c.body == looks[i].body:
+			eng = c.engine
+	for m in a.get_script().get_script_method_list():
+		if m.name == "setup" and m.args.size() >= 3:
+			a.callv("setup", [i == me, eng, looks[i].get("police", false)])
+			return
+	a.setup(i == me)
+
 func _exit_tree() -> void:
+	Engine.time_scale = 1.0
 	Sfx.ambience("")
 
 func _pose(c: CarSim) -> Transform3D:
@@ -183,11 +344,17 @@ func _physics_process(dt: float) -> void:
 	lap = clampi(int(floorf(player.progress / track.length)) + 1, 1, laps)
 	if state == "racing":
 		lap_time = time - core.lap_start[me]
+	heat = core.heat if core.chase() else 0
+	bust = core.bust
+	escape = core.escape
+	time_left = core.time_left
+	score = _score()
 	elim_left = maxf(0.0, core.next_elimination() - time) if mode == "eleme" and core.running and core.active().size() > 1 else -1.0
 	_order_t -= dt
 	if _order_t <= 0.0:
 		_order_t = 0.1
 		_update_order()
+		_update_targets()
 
 func _local_flow(dt: float) -> void:
 	match state:
@@ -211,7 +378,7 @@ func _local_flow(dt: float) -> void:
 	for i in total:
 		if ais[i] != null:
 			var gap := cars[i].progress - player.progress
-			ais[i].pace = clampf(1.0 - gap * 0.00045, 0.95, 1.05) if state != "finished" else 1.0
+			ais[i].pace = _pace(gap)
 			core.inputs[i].unpack(ais[i].tick(cars, dt).pack())
 	core.step()
 	_after_step(dt)
@@ -236,6 +403,38 @@ func _net_flow(dt: float) -> void:
 		net_status = "Diğer oyuncular yarışı bitiriyor…"
 	if not _net_rows.is_empty() and not _emitted and (state != "finished" or _end_t > 3.6):
 		_emit_net_result()
+
+## Soft catch-up. Police stay close, fugitives let themselves be caught up a little.
+func _pace(gap: float) -> float:
+	if state == "finished":
+		return 1.0
+	if mode == "kacak":
+		return clampf(1.0 - gap * 0.0011, 0.94, 1.09)
+	if mode == "polis":
+		return clampf(1.0 - gap * 0.0013, 0.82, 1.04)
+	return clampf(1.0 - gap * 0.00045, 0.95, 1.05)
+
+func _score() -> float:
+	match mode:
+		"drift":
+			return player.drift_score + player.chain
+		"hiz":
+			return core.cam_score()
+		"serbest":
+			return _free_score()
+	return 0.0
+
+func _free_score() -> float:
+	return maxf(player.progress, 0.0) * 0.03 + player.drift_score * 0.02 + _near_n * 15.0
+
+func _update_targets() -> void:
+	targets.clear()
+	if mode != "polis":
+		return
+	for i in total:
+		if i != me:
+			targets.append({"name": infos[i].name, "hp": cars[i].hp, "caught": cars[i].out, "color": infos[i].color,
+				"dist": cars[i].progress - player.progress})
 
 func _countdown(t: int) -> void:
 	if t < 0:
@@ -295,14 +494,44 @@ func _after_step(dt: float) -> void:
 			if mode != "eleme":
 				Sfx.play("lap")
 				hud.toast("SON TUR" if x[1] == laps - 1 else "TUR %d" % (x[1] + 1))
+	_world_events()
 	if core.knocked_out >= 0 and core.knocked_out != me:
 		hud.toast("%s ELENDİ" % infos[core.knocked_out].name.to_upper())
 		Sfx.play("eliminated")
 	if state == "racing" and core.car_done(me):
 		_player_finished()
 
+func _world_events() -> void:
+	if core.strips.size() != _strip_n:
+		_strip_n = core.strips.size()
+		if world.has_method("set_strips"):
+			world.call("set_strips", core.strips.map(func(x: Array) -> Dictionary: return {"s": x[0], "lat": x[1]}))
+	if core.ev_blocks and world.has_method("set_roadblocks"):
+		world.call("set_roadblocks", core.blocks.map(func(x: Array) -> Dictionary: return {"s": x[0], "lat": x[1]}))
+		if not core.blocks.is_empty():
+			hud.toast("BARİKAT KURULUYOR")
+	if core.ev_flash >= 0:
+		if world.has_method("flash_cam"):
+			world.call("flash_cam", core.ev_flash)
+		hud.toast("%d KM/H" % int(core.cams[core.ev_flash].speed))
+	if core.ev_caught >= 0:
+		hud.toast("%s DURDURULDU" % str(infos[core.ev_caught].name).to_upper())
+		_moment()
+
+## A short slow-motion beat, only when nobody else has to wait for it.
+func _moment() -> void:
+	if not is_net and Game.settings.get("shake", true):
+		_slow = 0.55
+
 func _player_events() -> void:
 	var p := player
+	if p.ev_near:
+		_near_n += 1
+		hud.toast("KIL PAYI!  +NİTRO")
+	if p.ev_spiked:
+		hud.toast("ÇİVİYE BASTIN")
+	if p.ev_bank > 400.0 and mode in ["drift", "serbest"]:
+		hud.toast("+%d DRIFT" % int(p.ev_bank))
 	if p.ev_hit > 1.5:
 		cam.add_shake(clampf(p.ev_hit * 0.055, 0.15, 0.8))
 		Game.vibrate(int(clampf(p.ev_hit * 8.0, 20.0, 120.0)))
@@ -323,6 +552,8 @@ func _player_events() -> void:
 		hud.toast("GİRDAP!  +NİTRO")
 	if p.ev_knock:
 		hud.toast("DEVİRDİN!  +NİTRO")
+		Game.stats.takedowns += 1
+		_moment()
 	elif p.ev_wreck:
 		hud.toast("SENİ DEVİRDİLER")
 	if p.drifting and p.drift_time > 0.7 and not _drift_toast:
@@ -337,6 +568,7 @@ func _read_input(dt: float) -> void:
 	if bot != null:
 		_input.unpack(bot.tick(cars, dt).pack())
 		return
+	_input.skill = false
 	hud.controls.read(_input)
 	if state == "finished":
 		return
@@ -393,11 +625,14 @@ func _update_order() -> void:
 func _player_finished() -> void:
 	_update_order()
 	race_position = core.rank().find(me) + 1
+	if core.chase():
+		race_position = 1 if core.verdict in ["kactin", "tamam"] else 2
 	state = "finished"
 	hud.controls.set_active(false)
 	hud.visible = is_net
 	bot = AiDriver.new()
 	bot.setup(player, 0.8, 7)
+	bot.core = core
 	if player.out:
 		hud.visible = true
 		hud.toast("ELENDİN")
@@ -408,14 +643,14 @@ func _player_finished() -> void:
 ## Rivals still on the road finish for real: their simulation just runs faster than real time.
 func _settle() -> void:
 	for _k in 90:
-		if core.all_done() or core.time > 1200.0:
+		if core.all_done() or core.time > 1200.0 or core.chase():
 			break
 		core.inputs[me].unpack(bot.tick(cars, TICK).pack())
 		for i in total:
 			if ais[i] != null:
 				core.inputs[i].unpack(ais[i].tick(cars, TICK).pack())
 		core.step()
-	if not core.all_done() and core.time <= 1200.0:
+	if not core.all_done() and core.time <= 1200.0 and not core.chase():
 		return
 	_emitted = true
 	var rows := []
@@ -429,14 +664,43 @@ func _settle() -> void:
 	var rec := false
 	var key := Game.record_key(track.id, opts)
 	var t := core.finish[me]
-	if mode != "eleme" and t >= 0.0:
+	if mode in ["klasik", "zaman"] and t >= 0.0:
 		rec = not Game.best.has(key) or t < Game.best[key]
 		if rec:
 			Game.best[key] = t
 		if not Game.best_lap.has(track.id) or core.best_lap[me] < Game.best_lap[track.id]:
 			Game.best_lap[track.id] = core.best_lap[me]
-	_count_race(mode != "zaman")
-	finished.emit(rows, {"track": track.title, "new_record": rec, "mode": mode, "is_net": false})
+	elif mode in ["drift", "hiz"]:
+		rec = _score() > float(Game.best.get(key, 0.0))
+		if rec:
+			Game.best[key] = _score()
+	_emit_result(rows, rec)
+
+## Free ride has no finish line: leaving it pays out.
+func end_free_ride() -> Dictionary:
+	_emitted = true
+	return Career.finish(opts, _result())
+
+func _result() -> Dictionary:
+	var margin := 0.0
+	if race_position == 1 and total > 1:
+		var ids := core.rank()
+		margin = absf(core.finish[ids[1]] - core.finish[me])
+	return {"place": race_position, "time": core.finish[me], "score": _score(), "margin": margin, "verdict": core.verdict, "hp": player.hp,
+		"left": core.time_left / maxf(float(opts.get("seconds", 1.0)), 1.0), "escaped": core.escape >= 1.0}
+
+func _emit_result(rows: Array, rec: bool) -> void:
+	Game.stats.distance += maxf(player.progress, 0.0) / 1000.0
+	Game.stats.drift = maxi(int(Game.stats.drift), int(player.drift_score))
+	if core.verdict == "kactin":
+		Game.stats.escapes += 1
+	elif core.verdict == "tamam":
+		Game.stats.arrests += total - 1
+	_count_race(mode in ["klasik", "eleme"])
+	var info := {"track": track.title, "new_record": rec, "mode": mode, "is_net": false, "verdict": core.verdict, "score": _score(),
+		"score_target": score_target, "opts": opts, "place": race_position}
+	info.merge(Career.finish(opts, _result()), true)
+	finished.emit(rows, info)
 
 func _emit_net_result() -> void:
 	_emitted = true
@@ -477,6 +741,10 @@ func _process(dt: float) -> void:
 			visuals[i].set_trick(cars[i].trick_angles())
 		visuals[i].sync(cars[i], core.inputs[i], dt)
 	world.update_bottles(core.time, player.progress)
+	_update_traffic(dt)
+	if _slow > 0.0:
+		_slow -= dt / maxf(Engine.time_scale, 0.05)
+		Engine.time_scale = 0.35 if _slow > 0.0 else 1.0
 	var pxf := visuals[me].global_transform
 	_update_tags(pxf.origin)
 	match state:
@@ -501,6 +769,30 @@ func _spectate() -> int:
 		if i != me and not core.car_done(i):
 			return i
 	return -1
+
+func _update_traffic(dt: float) -> void:
+	for i in traffic_vis.size():
+		var v: Node3D = traffic_vis[i]
+		var q: Array = core.traffic_at(i)
+		var d := absf(wrapf(q[0] - player.s, -track.length * 0.5, track.length * 0.5))
+		var gone := core.traffic_gone(i)
+		var since: float = core.time - core.traffic_hit[i] if gone else 0.0
+		if d > 330.0 or since > 1.6:
+			v.visible = false
+			continue
+		v.visible = true
+		if gone:
+			# thrown aside: spins away and leaves
+			v.global_position += v.get_meta("fly", Vector3.UP) * dt
+			v.set_meta("fly", v.get_meta("fly", Vector3.UP) + Vector3.DOWN * 16.0 * dt)
+			v.rotate_object_local(Vector3(0.3, 1.0, 0.4).normalized(), 5.0 * dt)
+			continue
+		var f := track.frame(q[0], q[1])
+		if q[2] < 0.0:
+			f.basis = f.basis.rotated(f.basis.y.normalized(), PI)
+		v.global_transform = f
+		v.set_meta("fly", -f.basis.z * 14.0 + Vector3.UP * 7.0 + track.right[int(q[0] / track.step_len()) % track.count] * (9.0 if q[1] > 0.0 else -9.0))
+		v.roll(absf(core.traffic[i].v) * dt)
 
 func _update_tags(from: Vector3) -> void:
 	tags.clear()

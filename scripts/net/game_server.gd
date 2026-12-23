@@ -36,7 +36,7 @@ var rooms := {}
 var clients: Array[WsClient] = []
 var relay: RelayHost        # set on a phone that hosts an internet room
 var _tcp := TCPServer.new()
-var _track: TrackData
+var _tracks := {}
 var _t := 0.0
 var _log_t := 0.0
 var _busy_us := 0
@@ -44,8 +44,12 @@ var _busy_us := 0
 func listen(p: int, is_lan: bool, address := "*") -> Error:
 	lan = is_lan
 	port = p
-	_track = TrackData.create(TrackDefs.get_def("bogaz"))
 	return _tcp.listen(p, address)
+
+func track(id: String) -> TrackData:
+	if not _tracks.has(id):
+		_tracks[id] = TrackData.create(TrackDefs.get_def(id))
+	return _tracks[id]
 
 func stop() -> void:
 	for r: Room in rooms.values():
@@ -171,10 +175,11 @@ func _on_msg(c: Client, d: Dictionary) -> void:
 			if r.phase == "lobby":
 				p.name = NetConfig.clean_name(d.get("name", p.name))
 				p.paint = clampi(int(d.get("paint", p.paint)), 0, Game.PAINTS.size() - 1)
+				_dress(p, d)
 				r.broadcast_room()
 		"start":
 			if p.slot == r.host:
-				var e := r.start(_track)
+				var e := r.start(track(r.opts.track))
 				if e != "":
 					_err(c, e)
 		"loaded":
@@ -203,7 +208,9 @@ func _create(c: Client, d: Dictionary) -> void:
 	if d.get("o") is Dictionary:
 		r.opts = NetConfig.clean_opts(d.o)
 	rooms[r.code] = r
-	_enter(c, r, r.add(c, NetConfig.clean_name(d.get("name", "")), clampi(int(d.get("paint", 0)), 0, 9)))
+	var p := r.add(c, NetConfig.clean_name(d.get("name", "")), clampi(int(d.get("paint", 0)), 0, 9))
+	_dress(p, d)
+	_enter(c, r, p)
 
 func _join(c: Client, d: Dictionary) -> void:
 	var code := "LAN" if lan else str(d.get("code", "")).to_upper()
@@ -218,7 +225,12 @@ func _join(c: Client, d: Dictionary) -> void:
 	if p == null:
 		_err(c, "Oda dolu (en fazla 4 oyuncu).")
 		return
+	_dress(p, d)
 	_enter(c, r, p)
+
+func _dress(p: Room.Player, d: Dictionary) -> void:
+	p.look = NetConfig.clean_look(d.get("look"))
+	p.skill = str(d.get("skill", "turbo")) if Game.ABILITIES.has(str(d.get("skill", ""))) else "turbo"
 
 func _resume(c: Client, d: Dictionary) -> void:
 	var code := "LAN" if lan else str(d.get("code", ""))

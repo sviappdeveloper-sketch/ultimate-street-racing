@@ -11,6 +11,7 @@ boot_splash/show_image=false
 
 [autoload]
 Game="*res://scripts/core/game.gd"
+Career="*res://scripts/core/career.gd"
 Quality="*res://scripts/core/quality.gd"
 Sfx="*res://scripts/audio/sfx.gd"
 

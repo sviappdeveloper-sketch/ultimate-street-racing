@@ -32,6 +32,7 @@ func _ready() -> void:
 	c.set_active(true)
 	await _easy()
 	await _layouts()
+	await _skill()
 	await _nitro_edges()
 	await _settings_list()
 	await _lobby()
@@ -275,8 +276,9 @@ func _layouts() -> void:
 			Game.settings.lefty = false
 			Game.settings.btn_scale = 1.0
 			Game.settings_changed.emit()
+			c.set_skill("turbo", 0.0, 20.0)
 			var base := {}
-			for role in ["left", "right", "gas", "brake", "nitro", "wheel", "calib"]:
+			for role in ["left", "right", "gas", "brake", "nitro", "wheel", "calib", "skill"]:
 				if c.zone(role).size != Vector2.ZERO:
 					base[role] = c.zone(role)
 			Game.settings.lefty = true
@@ -306,6 +308,12 @@ func _layouts() -> void:
 					for i in zs.size():
 						for j in range(i + 1, zs.size()):
 							_ok("%s x%.1f buttons apart" % [scheme, k], not (zs[i] as Rect2).intersects(zs[j]))
+					var sk := c.zone("skill")
+					var nitro := c.zone("nitro")
+					_ok("%s x%.1f skill clear of the nitro ring" % [scheme, k], not sk.intersects(nitro.grow(20.0)))
+					_ok("%s x%.1f skill on the inner side of nitro" % [scheme, k],
+						sk.position.x > nitro.end.x if lefty else sk.end.x < nitro.position.x)
+					_ok("%s x%.1f skill thumb sized (%.0f)" % [scheme, k, sk.size.x], sk.size.x >= 100.0)
 	Game.settings.lefty = false
 	Game.settings.btn_scale = 1.0
 	Game.settings.hud_alpha = 0.6
@@ -318,6 +326,49 @@ func _layouts() -> void:
 	_check("steer_sens softens the arrows", 0.6, 0, 0, false)
 	_touch(0, _mid("right"), false)
 	Game.settings.steer_sens = 1.0
+
+func _skills(n: int) -> String:
+	var out := ""
+	for i in n:
+		c.read(inp)
+		out += "1" if inp.skill else "0"
+	return out
+
+func _key(code: Key, down: bool) -> void:
+	var e := InputEventKey.new()
+	e.keycode = code
+	e.physical_keycode = code
+	e.pressed = down
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
+func _skill() -> void:
+	for scheme in ["buttons", "easy", "wheel", "tilt"]:
+		_scheme(scheme)
+		c.set_skill("turbo", 0.0, 20.0)
+		_skills(2)
+		var p := _mid("skill")
+		var lane := c.lane
+		_touch(0, p, true)
+		_ok("%s skill is one press while held" % scheme, _skills(4) == "1000")
+		_touch(0, p, false)
+		_ok("%s release sends nothing" % scheme, _skills(2) == "00")
+		_tap(0, p)
+		_ok("%s a tap shorter than a tick is still seen" % scheme, _skills(3) == "100")
+		_ok("%s skill does not change lanes" % scheme, c.lane == lane)
+		c.set_skill("", 0.0, 20.0)
+		_tap(0, p)
+		_ok("%s no skill, no button" % scheme, _skills(2) == "00")
+		c.set_skill("turbo", 0.0, 20.0)
+	_scheme("buttons")
+	_key(KEY_E, true)
+	_ok("keyboard E is one press", _skills(3) == "100")
+	_key(KEY_E, false)
+	_ok("E released", _skills(2) == "00")
+	c.set_active(false)
+	_tap(0, _mid("skill"))
+	c.set_active(true)
+	_ok("a press while inactive is dropped", _skills(2) == "00")
 
 func _bits(n: int) -> String:
 	var out := ""
@@ -597,22 +648,3 @@ func _screens() -> void:
 	p.setup(false)
 	_ok("offline pause has restart", p._column.get_child_count() == 4)
 	p.queue_free()
-	var menu := MainMenu.new()
-	var first := Game.first_run
-	Game.first_run = false
-	add_child(menu)
-	await get_tree().process_frame
-	var played := [0]
-	menu.play_pressed.connect(func() -> void: played[0] += 1)
-	menu._open_setup()
-	_ok("YARIŞ opens setup without starting", played[0] == 0 and menu._setup != null)
-	var form: RaceSetup.Form = menu._setup.form
-	form.rows.mode.seg.buttons[2].pressed.emit()
-	_ok("time trial hides rivals", not form.rows.rivals.row.visible and Game.race_opts.mode == "zaman")
-	form.rows.mode.seg.buttons[1].pressed.emit()
-	_ok("elimination hides laps only", not form.rows.laps.row.visible and form.rows.rivals.row.visible)
-	menu._setup.start.emit()
-	_ok("YARIŞA BAŞLA emits play_pressed", played[0] == 1)
-	_ok("back closes setup", menu.handle_back() and menu._setup == null and not menu.handle_back())
-	Game.first_run = first
-	menu.queue_free()

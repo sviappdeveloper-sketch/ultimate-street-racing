@@ -1,12 +1,12 @@
 class_name NetConfig
 ## Everything about where and how to connect.
-const PROTOCOL := 2
+const PROTOCOL := 3
 ## Public game server, for example "wss://usr-server.fly.dev". Empty = internet rooms are hidden in the app.
 const SERVER_URL := ""
 ## Free Firebase project that connects phones over the internet; the host's phone runs the race.
 ## Both values are public client settings, not secrets; access is limited by firebase/database.rules.json.
-const FIREBASE_DB := ""
-const FIREBASE_KEY := ""
+const FIREBASE_DB := "https://ultimate-street-racing-7e205-default-rtdb.europe-west1.firebasedatabase.app"
+const FIREBASE_KEY := "AIzaSyAOok83GdZP_5kMxRHQ8B1LESaEucI7C3U"
 const LAN_PORT := 47777
 const RELAY_PORT := 47778
 const ALPHABET := "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"  # 32 symbols without 0/O/1/I
@@ -99,12 +99,25 @@ static func local_ip() -> String:
 
 static func clean_opts(d: Dictionary) -> Dictionary:
 	var o := {}
+	var def := TrackDefs.get_def(str(d.get("track", "bogaz")))
+	o["track"] = def.id
 	o["mode"] = "eleme" if d.get("mode") == "eleme" else "klasik"
 	o["laps"] = clampi(int(d.get("laps", 2)), 1, 5)
 	o["rivals"] = 3
 	o["level"] = clampi(int(d.get("level", 1)), 0, 2)
-	o["weather"] = "yagmur" if d.get("weather") == "yagmur" else "acik"
-	o["tod"] = "gece" if d.get("tod") == "gece" else "aksam"
+	o["weather"] = d.get("weather") if d.get("weather") in ["acik", "yagmur", "kar", "sis", "firtina"] else "acik"
+	o["tod"] = d.get("tod") if d.get("tod") in ["gunduz", "aksam", "gece"] else "aksam"
 	o["knock"] = bool(d.get("knock", true))
 	o["fill"] = bool(d.get("fill", true))
+	o["traffic"] = bool(d.get("traffic", false))
+	o["skills"] = bool(d.get("skills", true))
 	return o
+
+## What the others see of a player's car. Online races use equal physics for everybody.
+static func clean_look(v: Variant) -> Dictionary:
+	var d: Dictionary = v if v is Dictionary else {}
+	var body := "falkon"
+	for c in Game.CARS:
+		if c.body == d.get("body"):
+			body = c.body
+	return {"body": body, "rim": clampi(int(d.get("rim", 0)), 0, 4), "stripe": clampi(int(d.get("stripe", 0)), 0, 5), "wing": clampi(int(d.get("wing", 0)), 0, 2)}

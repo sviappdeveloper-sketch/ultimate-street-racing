@@ -56,7 +56,7 @@ func _set_state(s: String) -> void:
 		state_changed.emit(s)
 
 func _me() -> Dictionary:
-	return {"name": NetConfig.clean_name(Game.settings.player), "paint": Game.paint}
+	return {"name": NetConfig.clean_name(Game.settings.player), "paint": Game.paint, "look": Game.my_look(), "skill": Game.ability}
 
 func create(lan: bool) -> void:
 	leave()

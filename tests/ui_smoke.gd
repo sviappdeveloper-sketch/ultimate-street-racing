@@ -9,14 +9,16 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var saved: Dictionary = Game.settings.duplicate()
 	var first := Game.first_run
+	var saved_race: Dictionary = Game.race_opts.duplicate()
 	Game.first_run = false
 	Game.settings.control = "easy"
 	var m: Node = load("res://scenes/main.tscn").instantiate()
 	add_child(m)
 	while m.menu == null:
 		await _wait(0.2)
-	m.menu._open_setup()
-	m.menu._setup.start.emit()
+	m.menu.open_quick(false)
+	await _wait(0.3)
+	(m.menu.screen as RaceSetup).start.emit()
 	while m.race == null:
 		await _wait(0.2)
 	m.race._skip = true
@@ -68,6 +70,8 @@ func _ready() -> void:
 		await _wait(1.5)
 	Game.settings.merge(saved, true)
 	Game.first_run = first
+	Game.race_opts.clear()
+	Game.race_opts.merge(saved_race)
 	Game.save()
 	print("ui_smoke done")
 	get_tree().quit()

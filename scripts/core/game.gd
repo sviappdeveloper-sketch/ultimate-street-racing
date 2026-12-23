@@ -205,3 +205,10 @@ func set_paint(i: int) -> void:
 ## Driver level from experience: 1, 2 at 500, 3 at 1200, ...
 func level() -> int:
 	return 1 + int((-300.0 + sqrt(90000.0 + 800.0 * xp)) / 400.0)
+
+## Appearance of the player's car for CarVisual.setup_car and for online rooms.
+func my_look(id := "") -> Dictionary:
+	id = id if id != "" else car_id
+	var o: Dictionary = owned.get(id, {})
+	return {"body": car_def(id).body, "paint": PAINTS[int(o.get("paint", 0))], "rim": int(o.get("rim", 0)), "stripe": int(o.get("stripe", 0)),
+		"wing": int(o.get("wing", 0)), "helmet": Color(0.02, 0.30, 1.0), "police": id == "devriye"}

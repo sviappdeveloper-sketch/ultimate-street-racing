@@ -1,138 +1,226 @@
 class_name RaceSetup
-extends Control
-## Race options before a solo race. The Form inside is shared with the multiplayer lobby.
+extends UiScreen
+## Quick race (and, with `free`, free ride): map choice, mode and options. The Form inside is
+## shared with the multiplayer lobby.
 
-signal closed
 signal start
 
-const TRACK := "bogaz"
-const MODES := ["klasik", "eleme", "zaman"]
-const MODE_NAMES := {"klasik": "Klasik", "eleme": "Eleme", "zaman": "Zamana Karşı"}
-const MODE_TEXT := {"klasik": "Turları ilk bitiren kazanır.", "eleme": "Sırayla sonuncu elenir, tek kalan kazanır.", "zaman": "Rakip yok. En iyi süreni geç."}
-const WEATHER_NAMES := {"acik": "Açık", "yagmur": "Yağmurlu"}
-const TOD_NAMES := {"aksam": "Akşam", "gece": "Gece"}
+const MODES := ["klasik", "eleme", "zaman", "drift", "hiz"]
+const MODE_NAMES := {"klasik": "Klasik", "eleme": "Eleme", "zaman": "Zamana Karşı", "drift": "Drift", "hiz": "Hız Kamerası"}
+const MODE_TEXT := {"klasik": "Turları ilk bitiren kazanır.", "eleme": "Sırayla sonuncu elenir, tek kalan kazanır.",
+	"zaman": "Rakip yok. En iyi süreni geç.", "drift": "Yan yan kay, puan topla.", "hiz": "Kameralardan en hızlı geç, hızların toplanır.",
+	"serbest": "Bitiş yok. Trafiğin arasında keyfine sür."}
+const WEATHER_NAMES := {"acik": "Açık", "yagmur": "Yağmur", "kar": "Kar", "sis": "Sis", "firtina": "Fırtına"}
+const TOD_NAMES := {"gunduz": "Gündüz", "aksam": "Akşam", "gece": "Gece"}
+const EXTRAS := {"traffic": "Trafik", "skills": "Yetenek", "knock": "Devirme"}
 
-## Option rows. `lobby` swaps the rival count for bot fill and drops the solo mode.
+## Option rows. `lobby` swaps the rival count for bot fill and offers only what the net race supports.
 class Form extends VBoxContainer:
 	signal changed(key: String, value: Variant)
-	const TITLE_W := 190.0
+	const TITLE_W := 160.0
 	var lobby := false
+	var free := false
 	var width := 880.0
 	var rows := {}       # key -> {row, seg, values}
+	var extras := {}     # key -> toggle Button
 	var values := {}
 
-	func _init(in_lobby := false, w := 880.0) -> void:
+	func _init(in_lobby := false, w := 880.0, free_ride := false) -> void:
 		lobby = in_lobby
+		free = free_ride
 		width = w
-		add_theme_constant_override("separation", 12)
-		var modes: Array = RaceSetup.MODES.slice(0, 2 if lobby else 3)
-		_add("mode", "MOD", modes, modes.map(func(m: String) -> String: return RaceSetup.MODE_NAMES[m]))
-		_add("laps", "TUR", [1, 2, 3, 4, 5], ["1", "2", "3", "4", "5"])
+		add_theme_constant_override("separation", 8)
+		var weathers: Array = RaceSetup.WEATHER_NAMES.keys()
+		var tods: Array = RaceSetup.TOD_NAMES.keys()
 		if lobby:
-			_add("fill", "BOŞ YERLER", [false, true], ["Boş kalsın", "Bot doldursun"])
+			# offer only what the network code passes through
+			weathers = weathers.filter(func(x: String) -> bool: return NetConfig.clean_opts({"weather": x}).weather == x)
+			tods = tods.filter(func(x: String) -> bool: return NetConfig.clean_opts({"tod": x}).tod == x)
+		if not free:
+			var modes: Array = RaceSetup.MODES.duplicate()
+			if lobby:
+				modes = ["klasik", "eleme"]
+			_add("mode", "MOD", modes, modes.map(func(m: String) -> String: return RaceSetup.MODE_NAMES[m]))
+			_add("laps", "TUR", [1, 2, 3, 4, 5], ["1", "2", "3", "4", "5"])
+			if lobby:
+				_add("fill", "BOŞ YERLER", [false, true], ["Boş kalsın", "Bot doldursun"])
+			else:
+				_add("rivals", "RAKİP", [1, 2, 3], ["1", "2", "3"])
+			_add("level", "BOT ZORLUĞU" if lobby else "ZORLUK", [0, 1, 2], Game.LEVELS)
+		_add("weather", "HAVA", weathers, weathers.map(func(x: String) -> String: return RaceSetup.WEATHER_NAMES[x]))
+		_add("tod", "SAAT", tods, tods.map(func(x: String) -> String: return RaceSetup.TOD_NAMES[x]))
+		if lobby:
+			_add("knock", "DEVİRME", [false, true], ["Kapalı", "Açık"])
 		else:
-			_add("rivals", "RAKİP", [1, 2, 3], ["1", "2", "3"])
-		_add("level", "BOT ZORLUĞU" if lobby else "ZORLUK", [0, 1, 2], Game.LEVELS)
-		_add("weather", "HAVA", ["acik", "yagmur"], RaceSetup.WEATHER_NAMES.values())
-		_add("tod", "SAAT", ["aksam", "gece"], RaceSetup.TOD_NAMES.values())
-		_add("knock", "DEVİRME", [false, true], ["Kapalı", "Açık"])
+			_add_extras(["traffic"] if free else ["traffic", "skills", "knock"])
 
-	func _add(key: String, title: String, vals: Array, names: Array) -> void:
+	func _title(title: String) -> HBoxContainer:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 0)
 		var l := UiTheme.label(title, 28, UiTheme.MUTED, false, true)
-		l.custom_minimum_size = Vector2(TITLE_W, 64)
+		l.custom_minimum_size = Vector2(TITLE_W, 66)
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		row.add_child(l)
-		var seg := UiWidgets.Segmented.new(names, -1, width - TITLE_W)
+		add_child(row)
+		return row
+
+	func _add(key: String, title: String, vals: Array, names: Array) -> void:
+		var row := _title(title)
+		var seg := UiWidgets.Segmented.new(names, -1, width - TITLE_W, 66.0)
 		seg.picked.connect(func(i: int) -> void:
 			values[key] = vals[i]
 			_visibility()
 			changed.emit(key, vals[i]))
 		row.add_child(seg)
-		add_child(row)
 		rows[key] = {"row": row, "seg": seg, "values": vals}
+
+	## Independent on/off chips in one row.
+	func _add_extras(keys: Array) -> void:
+		var row := _title("EKSTRA")
+		row.add_theme_constant_override("separation", 6 if keys.size() > 1 else 0)
+		var w := (width - TITLE_W - 6.0 * (keys.size() - 1)) / keys.size()
+		for key in keys:
+			var b := UiTheme.button("", func() -> void: pass, "Segment", Vector2(w, 66))
+			b.toggle_mode = true
+			b.toggled.connect(func(on: bool) -> void:
+				values[key] = on
+				_name_chip(key)
+				changed.emit(key, on))
+			row.add_child(b)
+			extras[key] = b
+			rows[key] = {"row": row, "seg": null, "values": [false, true]}
+
+	func _name_chip(key: String) -> void:
+		extras[key].text = "%s: %s" % [RaceSetup.EXTRAS[key], "açık" if extras[key].button_pressed else "kapalı"]
 
 	func set_values(o: Dictionary, read_only := false) -> void:
 		values = o.duplicate()
 		for key in rows:
 			var r: Dictionary = rows[key]
 			var fallback: Variant = false if key == "fill" else Game.RACE_DEFAULTS.get(key)
+			if r.seg == null:
+				extras[key].set_pressed_no_signal(bool(o.get(key, fallback)))
+				extras[key].disabled = read_only
+				_name_chip(key)
+				continue
 			r.seg.select((r.values as Array).find(o.get(key, fallback)))
 			r.seg.set_enabled(not read_only)
 		_visibility()
 
 	func _visibility() -> void:
+		if free or not rows.has("mode"):
+			return
 		var mode: String = values.get("mode", "klasik")
 		rows.laps.row.visible = mode != "eleme"
 		if rows.has("rivals"):
-			rows.rivals.row.visible = mode != "zaman"
+			rows.rivals.row.visible = mode != "zaman" and mode != "eleme"
 			rows.level.row.visible = mode != "zaman"
-			rows.knock.row.visible = mode != "zaman"
+			if extras.has("knock"):
+				extras.knock.visible = mode != "zaman"
 
+var free := false
+var opts := {}
 var form: Form
+var picker: MapPicker
+var _map: Button
 var _info: Control
 
 static func best_time(o: Dictionary) -> float:
-	return float(Game.best.get(Game.record_key(TRACK, o), -1.0))
+	return float(Game.best.get(Game.record_key(str(o.get("track", "bogaz")), o), -1.0))
 
-func _ready() -> void:
-	theme = UiTheme.theme()
-	UiTheme.full(self)
-	var dim := ColorRect.new()
-	dim.color = Color(0.008, 0.012, 0.03, 0.88)
-	add_child(dim)
-	UiTheme.full(dim)
-	var safe := UiTheme.safe_root(self)
+static func make(free_ride := false) -> RaceSetup:
+	var s := RaceSetup.new()
+	s.free = free_ride
+	return s
 
-	var sheet := Control.new()
-	safe.add_child(sheet)
-	UiTheme.place(sheet, Vector2(0.5, 0.5), Vector2(-700, -342), Vector2(1400, 684))
-	sheet.draw.connect(func() -> void:
-		UiTheme.slab(sheet, Rect2(0, 0, 1400, 684), Color(0.045, 0.058, 0.1, 0.97), 0.04, UiTheme.LINE)
-		UiTheme.slab(sheet, Rect2(56, 28, 14, 58), UiTheme.ACCENT)
-		UiTheme.text(sheet, Vector2(92, 80), "YARIŞ AYARI", 58, UiTheme.TEXT, UiTheme.font(true, true))
-		sheet.draw_line(Vector2(48, 104), Vector2(1356, 104), UiTheme.LINE, 2.0))
+func build() -> void:
+	opts = Game.race_opts.duplicate()
+	# what an earlier story or chase race may have left behind
+	for k in ["event", "chase", "title", "target", "heat", "seconds", "targets"]:
+		opts.erase(k)
+	if not opts.has("track"):
+		opts["track"] = "bogaz"
+	if free:
+		opts.mode = "serbest"
+		opts.traffic = Game.seen.get("free_traffic", true)
+	elif not opts.mode in MODES:
+		opts.mode = "klasik"
+	header("SERBEST SÜRÜŞ" if free else "HIZLI YARIŞ")
 
-	var back := UiTheme.button("GERİ", func() -> void: closed.emit(), "Ghost", Vector2(200, 76))
-	sheet.add_child(back)
-	UiTheme.place(back, Vector2.ZERO, Vector2(1150, 18), Vector2(200, 72))
+	_map = Button.new()
+	_map.focus_mode = Control.FOCUS_NONE
+	for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+		_map.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	UiTheme.press_fx(_map)
+	_map.pressed.connect(func() -> void:
+		Sfx.play("click")
+		open_picker())
+	add(_map, Rect2(0, 96, 500, 344))
+	_map.draw.connect(_paint_map)
 
-	form = Form.new(false, 840.0)
-	sheet.add_child(form)
-	UiTheme.place(form, Vector2.ZERO, Vector2(52, 128), Vector2(840, 540))
-	form.set_values(Game.race_opts)
+	_info = painted(Rect2(0, 448, 500, 100), func(c: Control) -> void:
+		var mode: String = opts.mode
+		UiTheme.text(c, Vector2(4, 34), UiTheme.upper(str(UiCareer.mode_name(mode))), 36, UiTheme.ACCENT, UiTheme.font(true, true))
+		UiTheme.paragraph(c, Vector2(2, 66), str(MODE_TEXT.get(mode, "")), 27, UiTheme.TEXT, UiTheme.font(), 490, 2))
+
+	var go := button("SÜRÜŞE BAŞLA" if free else "YARIŞA BAŞLA", func() -> void: start.emit(), "Primary", Rect2(0, 560, 500, 130), 60)
+	go.name = "go"
+
+	form = Form.new(false, 862.0, free)
+	add(form, Rect2(536, 110 if not free else 220, 862, 560))
+	form.set_values(opts)
 	form.changed.connect(func(k: String, v: Variant) -> void:
-		Game.set_race_opt(k, v)
+		opts[k] = v
+		if k == "traffic" and free:
+			Game.seen["free_traffic"] = v
+			Game.save()
+		else:
+			Game.set_race_opt(k, v)
+		_map.queue_redraw()
 		_info.queue_redraw())
 
-	_info = Control.new()
-	_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sheet.add_child(_info)
-	UiTheme.place(_info, Vector2.ZERO, Vector2(928, 128), Vector2(424, 368))
-	_info.draw.connect(_paint_info)
+func _paint_map() -> void:
+	var def := TrackDefs.get_def(opts.track)
+	var r := Rect2(Vector2.ZERO, _map.size)
+	MapPicker.scenery(_map, Rect2(0, 0, r.size.x, 248), str(def.get("theme", "bogaz")))
+	MapPicker.outline(_map, def, Rect2(34, 24, 220, 200), Color.WHITE, 6.0)
+	_map.draw_rect(Rect2(0, 248, r.size.x, 96), Color(0.06, 0.075, 0.13))
+	UiTheme.text(_map, Vector2(20, 294), def.title, 46, UiTheme.TEXT, UiTheme.font(true, true))
+	var best := best_time(opts)
+	UiTheme.text(_map, Vector2(18, 328), "%s  ·  %.1f km%s" % [def.get("place", ""), MapPicker.length_km(def),
+		"  ·  en iyi " + UiTheme.time_text(best) if best > 0.0 and not free else ""], 25, UiTheme.MUTED, UiTheme.font(false, true, true))
+	UiTheme.slab(_map, Rect2(r.size.x - 224, 14, 212, 52), UiTheme.PANEL, 0.2, UiTheme.ACCENT)
+	UiTheme.text(_map, Vector2(r.size.x - 118, 51), "PİSTİ DEĞİŞTİR", 28, UiTheme.TEXT, UiTheme.font(true, true), 1)
+	_map.draw_rect(r.grow(-1), UiTheme.LINE, false, 2.0)
 
-	var go := UiTheme.button("YARIŞA BAŞLA", func() -> void: start.emit(), "Primary", Vector2(424, 140))
-	go.add_theme_font_size_override("font_size", 58)
-	sheet.add_child(go)
-	UiTheme.place(go, Vector2.ZERO, Vector2(912, 516), Vector2(424, 140))
+func open_picker() -> void:
+	if picker:
+		return
+	picker = MapPicker.make(opts.track)
+	add_child(picker)
+	picker.picked.connect(func(id: String) -> void:
+		pick_track(id)
+		close_picker())
+	picker.closed.connect(close_picker)
 
-	sheet.pivot_offset = Vector2(700, 342)
-	sheet.scale = Vector2(0.95, 0.95)
-	create_tween().tween_property(sheet, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+## A new map also brings the weather and hour it was designed for.
+func pick_track(id: String) -> void:
+	var def := TrackDefs.get_def(id)
+	opts.track = id
+	Game.set_race_opt("track", id)
+	for k in ["weather", "tod"]:
+		opts[k] = def.get(k, Game.RACE_DEFAULTS[k])
+		Game.set_race_opt(k, opts[k])
+	form.set_values(opts)
+	_map.queue_redraw()
 
-func _paint_info() -> void:
-	var o := Game.race_opts
-	var mode: String = o.mode
-	UiTheme.slab(_info, Rect2(0, 0, 424, 368), UiTheme.PANEL, 0.05)
-	UiTheme.text(_info, Vector2(40, 60), UiTheme.upper(MODE_NAMES.get(mode, "")),
-		46, UiTheme.ACCENT, UiTheme.font(true, true))
-	var f := UiTheme.font()
-	_info.draw_multiline_string(f, Vector2(34, 104), str(MODE_TEXT.get(mode, "")), HORIZONTAL_ALIGNMENT_LEFT, 360, 29, 3, UiTheme.TEXT)
-	_info.draw_line(Vector2(30, 192), Vector2(394, 192), UiTheme.LINE, 2.0)
-	UiTheme.text(_info, Vector2(30, 230), "PİST", 22, UiTheme.MUTED, UiTheme.font(false, true))
-	UiTheme.text(_info, Vector2(30, 268), str(TrackDefs.get_def(TRACK).title), 38, UiTheme.TEXT, UiTheme.font(true, true))
-	var best := best_time(o)
-	UiTheme.text(_info, Vector2(26, 302), "EN İYİ SÜREN", 22, UiTheme.MUTED, UiTheme.font(false, true))
-	UiTheme.text(_info, Vector2(24, 350), UiTheme.time_text(best) if best > 0.0 else "Henüz yok", 46,
-		UiTheme.TEXT, UiTheme.font(true, true, true))
+func close_picker() -> void:
+	if picker:
+		picker.queue_free()
+		picker = null
+
+func handle_back() -> bool:
+	if picker:
+		close_picker()
+		return true
+	return false

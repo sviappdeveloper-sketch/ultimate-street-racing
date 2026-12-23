@@ -1,15 +1,20 @@
 class_name CarVisual
 extends Node3D
-## Visual side of a car: Falkon GT model, materials, wheel motion, body lean and effects.
+## Visual side of a car: model, materials, driver, wheel motion, body lean and effects.
 ## The caller places this node; sync() animates everything relative to it.
 ## Tree: self / _trick (rolls and spins about TRICK_Y) / _rig / body lean + four wheels.
+## A look is {body, paint: Color, rim: 0..4, stripe: 0..5, wing: 0..2, helmet: Color, police: bool},
+## optional stripe_color: Color and helmet_style: 0..5.
 ## Events (ev_*) are read even when dt is 0; reading the same tick twice is harmless.
 
-const MODEL := "res://assets/cars/falkon.glb"
-const MODEL_LOD1 := "res://assets/cars/falkon_lod1.glb"
+const DIR := "res://assets/cars/"
+const BODIES := ["poyraz", "yagiz", "doruk", "kivilcim", "karayel", "falkon", "golge", "atmaca", "yildirim", "zirve", "devriye"]
 const WHEELS := ["fl", "fr", "rl", "rr"]
-const EXHAUSTS := [Vector3(-0.215, 0.452, 2.21), Vector3(0.215, 0.452, 2.21)]
-const REAR_CONTACT := [Vector3(-0.818, 0.0, 1.35), Vector3(0.818, 0.0, 1.35)]
+const POLICE_PAINT := Color(0.012, 0.035, 0.16)
+const RIM_W := 0.30          # nominal size of the after-market wheels in wheels.glb
+const RIM_R := 0.355
+const ARM_UPPER := 0.27
+const ARM_FORE := 0.27
 const PIVOT_Y := 0.42
 const SKID_STEP := 0.55
 const SKID_WIDTH := 0.29
@@ -77,6 +82,24 @@ void fragment() {
 }
 """
 
+const BUBBLE_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+uniform float fade = 1.0;
+varying vec3 p;
+void vertex() {
+	p = VERTEX;
+}
+void fragment() {
+	float rim = 1.0 - abs(dot(normalize(NORMAL), normalize(VIEW)));
+	float wave = pow(0.5 + 0.5 * sin(p.y * 22.0 - TIME * 7.0), 6.0);
+	float cell = pow(abs(sin(p.x * 14.0 + TIME) * sin(p.z * 14.0 - TIME * 0.7)), 8.0);
+	ALBEDO = vec3(0.15, 0.65, 1.0) * 2.0;
+	ALPHA = (pow(rim, 2.2) * 0.85 + wave * 0.08 + cell * 0.12) * fade;
+}
+"""
+
+static var _bubble_shader: Shader
 static var _ring_shader: Shader
 static var _ghost_shader: Shader
 static var _shared: Dictionary = {}
@@ -87,6 +110,36 @@ static var _blob_tex: ImageTexture
 
 var is_player := false
 var _paint: ShaderMaterial
+var _look := {"body": "falkon", "paint": Color(0.02, 0.3, 1.0), "rim": 0, "stripe": 0, "wing": 0, "helmet": Color(0.85, 0.86, 0.9), "police": false}
+var _body_name := ""
+var _model_root: Array[Node] = []        # everything that is rebuilt when the body changes
+var _wings: Array[MeshInstance3D] = [null, null, null]
+var _wheel_mesh: Array[MeshInstance3D] = []
+var _stock_wheel: Array[Mesh] = []
+var _wheel_size := PackedVector2Array()  # radius, width
+var _helmet_mat: ShaderMaterial
+var _suit2_mat: StandardMaterial3D
+var _seat := Vector3(-0.36, 0.42, 0.2)
+var _driver: Node3D
+var _helmet: Node3D
+var _swheel: Node3D
+var _arms: Array = []                    # [upper, fore, glove] per side
+var _exhausts: Array[Vector3] = [Vector3(-0.45, 0.37, 2.2), Vector3(0.45, 0.37, 2.2)]
+var _rear_contact: Array[Vector3] = [Vector3(-0.82, 0.0, 1.35), Vector3(0.82, 0.0, 1.35)]
+var _lamps: Array[Vector3] = [Vector3(-0.68, 0.66, -2.15), Vector3(0.68, 0.66, -2.15)]
+var _hood := Vector3(0.0, 0.8, -1.4)
+var _tail_z := 2.25
+var _siren := false
+var _siren_t := 0.0
+var _siren_mats: Array[StandardMaterial3D] = []
+var _siren_light: OmniLight3D
+var _damage := 0.0
+var _damage_smoke: GPUParticles3D
+var _bubble: MeshInstance3D
+var _wave: MeshInstance3D
+var _wave_t := -1.0
+var _emp_cool := 0.0
+var _emp := false
 var _brake_mat: StandardMaterial3D
 var _front_mat: StandardMaterial3D
 var _lean: Node3D
@@ -136,19 +189,79 @@ var _land_cool := 0.0
 var _out_t := 0.0
 
 
+## Old entry point: the Falkon in one colour.
 func setup(paint: Color, player: bool) -> void:
+	setup_car({"body": "falkon", "paint": paint}, player)
+
+
+func setup_car(look: Dictionary, player: bool) -> void:
+	if _built and player != is_player:
+		_body_name = ""
 	is_player = player
 	if not _built:
 		_build()
 		_built = true
-	set_paint(paint)
+	set_look(look)
+
+
+## Changes the car live (garage). Missing keys keep their value.
+func set_look(look: Dictionary) -> void:
+	_look.merge(look, true)
+	if not _built:
+		return
+	var body := String(_look.body)
+	if bool(_look.police):
+		body = "devriye"
+	if not BODIES.has(body):
+		body = "falkon"
+	if body != _body_name:
+		_load_body(body)
+	_apply_look()
 
 
 func set_paint(c: Color) -> void:
+	_look.paint = c
 	if _paint == null:
 		return
-	_paint.set_shader_parameter("paint", c)
-	_ghost.set_shader_parameter("tint", c.lerp(Color(0.55, 0.75, 1.0), 0.55))
+	var col: Color = POLICE_PAINT if _body_name == "devriye" else c
+	_paint.set_shader_parameter("paint", col)
+	_ghost.set_shader_parameter("tint", col.lerp(Color(0.55, 0.75, 1.0), 0.55))
+	var lum := col.r * 0.299 + col.g * 0.587 + col.b * 0.114
+	var second: Color = _look.get("stripe_color", Color(0.02, 0.022, 0.03) if lum > 0.42 else Color(0.88, 0.89, 0.92))
+	_paint.set_shader_parameter("paint2", second)
+
+
+## Police light bar and its flashing light on the road.
+func set_siren(on: bool) -> void:
+	_siren = on
+	if on and _siren_light == null and _built:
+		_siren_light = OmniLight3D.new()
+		_siren_light.omni_range = 9.0
+		_siren_light.omni_attenuation = 1.4
+		_siren_light.position = Vector3(0, 1.9, 0.3)
+		add_child(_siren_light)
+	if _siren_light:
+		_siren_light.visible = on
+	if not on:
+		for m in _siren_mats:
+			m.emission_energy_multiplier = 0.15
+	set_process(on)
+
+
+func _process(dt: float) -> void:
+	if not _siren:
+		set_process(false)
+		return
+	_siren_t = fmod(_siren_t + dt, 0.72)
+	var red := _siren_t < 0.36
+	# double flash per side
+	var on := fmod(_siren_t, 0.18) < 0.11
+	for i in _siren_mats.size():
+		var mine := (i == 0) == red
+		_siren_mats[i].emission_energy_multiplier = (7.0 if on else 1.2) if mine else 0.1
+	if _siren_light:
+		_siren_light.light_color = Color(1.0, 0.05, 0.03) if red else Color(0.05, 0.2, 1.0)
+		_siren_light.light_energy = 3.2 if on else 0.8
 
 
 ## Rotates body and wheels for tricks: x = roll about the nose, y = yaw (CarSim.trick_angles()).
@@ -188,6 +301,10 @@ func set_showroom(on: bool) -> void:
 	_clear_skids()
 	if _lean:
 		_lean.transform = Transform3D(Basis.IDENTITY, Vector3(0, PIVOT_Y, 0))
+	if _damage_smoke:
+		_damage_smoke.emitting = false
+		_bubble.visible = false
+		_wave.visible = false
 
 
 func sync(sim: CarSim, inp: CarInput, dt: float) -> void:
@@ -238,6 +355,8 @@ func sync(sim: CarSim, inp: CarInput, dt: float) -> void:
 	_brake_mat.emission_energy_multiplier = 5.0 if braking else 0.5
 	_front_mat.emission_energy_multiplier = 5.0 if _headlights else 1.8
 
+	_update_driver(sim, dt)
+	_update_states(sim, dt)
 	_update_presence(sim, dt)
 	_shadow.visible = not sim.airborne and _trick.visible
 	if _showroom:
@@ -282,6 +401,89 @@ func sync(sim: CarSim, inp: CarInput, dt: float) -> void:
 	_update_skids(slide)
 
 
+# ---------------------------------------------------------------- driver, damage and skills
+
+## Values that only some simulations have (hp, shield_t, emp_t, ev_ability).
+func _sim(sim: CarSim, key: String, fallback: Variant) -> Variant:
+	var v: Variant = sim.get(key)
+	return fallback if v == null else v
+
+
+func _update_driver(sim: CarSim, dt: float) -> void:
+	if _helmet == null:
+		return
+	var turn := clampf(sim.steer, -1.0, 1.0)
+	var k := 1.0 - exp(-6.0 * dt)
+	_helmet.rotation.y = lerpf(_helmet.rotation.y, -turn * 0.28, k)
+	_helmet.rotation.z = lerpf(_helmet.rotation.z, -turn * 0.07, k)
+	if _swheel:
+		_pose_arms(turn)
+
+
+func _pose_arms(turn: float) -> void:
+	var centre := _swheel.position
+	var rot := -turn * 1.5
+	_swheel.basis = Basis(Vector3.BACK, rot)
+	for i in _arms.size():
+		var side := -1.0 if i == 0 else 1.0
+		var ang := (PI - 0.12 if i == 0 else 0.12) + rot
+		var hand := centre + Vector3(cos(ang) * 0.135, sin(ang) * 0.124, 0.012)
+		var shoulder := _seat + Vector3(side * 0.20, 0.40, 0.085)
+		var to := hand - shoulder
+		var d := clampf(to.length(), 0.1, ARM_UPPER + ARM_FORE - 0.005)
+		var dir := to.normalized()
+		var a := (ARM_UPPER * ARM_UPPER - ARM_FORE * ARM_FORE + d * d) / (2.0 * d)
+		var h := sqrt(maxf(ARM_UPPER * ARM_UPPER - a * a, 0.0))
+		var pole := Vector3(side * 0.8, -1.0, 0.0)
+		pole = (pole - dir * pole.dot(dir)).normalized()
+		var elbow := shoulder + dir * a + pole * h
+		var seg: Array = _arms[i]
+		_bone(seg[0], shoulder, elbow)
+		_bone(seg[1], elbow, hand)
+		(seg[2] as Node3D).transform = Transform3D(Basis(Vector3.BACK, ang - (0.0 if i == 1 else PI)), hand)
+
+
+## Stretches a unit segment (along -z) from a to b.
+func _bone(n: Node3D, a: Vector3, b: Vector3) -> void:
+	var d := b - a
+	var basis := Basis.looking_at(d.normalized(), Vector3.UP if absf(d.normalized().y) < 0.95 else Vector3.RIGHT)
+	n.transform = Transform3D(basis * Basis.from_scale(Vector3(1, 1, d.length())), a)
+
+
+func _update_states(sim: CarSim, dt: float) -> void:
+	var damage := clampf(1.0 - float(_sim(sim, "hp", 1.0)), 0.0, 1.0)
+	if absf(damage - _damage) > 0.01 or (damage == 0.0 and _damage != 0.0):
+		_damage = damage
+		_paint.set_shader_parameter("damage", damage)
+	var smoking := damage > 0.6 and not sim.out and not _showroom
+	if _damage_smoke.emitting != smoking:
+		_damage_smoke.emitting = smoking
+	var shield: float = float(_sim(sim, "shield_t", 0.0))
+	_bubble.visible = shield > 0.0 and not sim.out
+	if _bubble.visible:
+		var blink := 1.0 if shield > 1.0 or fmod(_time, 0.2) < 0.12 else 0.25
+		(_bubble.material_override as ShaderMaterial).set_shader_parameter("fade", blink)
+	_emp = float(_sim(sim, "emp_t", 0.0)) > 0.0
+	if _emp:
+		_emp_cool -= dt
+		if _emp_cool <= 0.0:
+			_emp_cool = 0.11
+			_spark_cool = 0.0
+			_spark(Vector3(sin(_time * 37.0) * 0.95, 0.45 + 0.4 * absf(sin(_time * 23.0)), sin(_time * 13.0) * 1.9))
+		var on := sin(_time * 53.0) + sin(_time * 31.0) > 0.4
+		_brake_mat.emission_energy_multiplier = 3.0 if on else 0.02
+		_front_mat.emission_energy_multiplier = 3.0 if on else 0.02
+	if _wave_t >= 0.0:
+		_wave_t += dt / 0.55
+		if _wave_t >= 1.0:
+			_wave_t = -1.0
+			_wave.visible = false
+		else:
+			var e := 1.0 - (1.0 - _wave_t) * (1.0 - _wave_t)
+			_wave.scale = Vector3.ONE * lerpf(2.0, 22.0, e)
+			(_wave.material_override as ShaderMaterial).set_shader_parameter("fade", 1.0 - _wave_t)
+
+
 # ---------------------------------------------------------------- events and states
 
 ## One-tick flags and level changes. Safe to run more than once for the same tick.
@@ -289,6 +491,10 @@ func _events(sim: CarSim) -> void:
 	if sim.out:
 		return
 	var level := sim.nitro_level
+	if String(_sim(sim, "ev_ability", "")) == "sok" and (_wave_t < 0.0 or _wave_t > 0.5):
+		_wave_t = 0.0
+		_wave.visible = true
+		(_wave.material_override as ShaderMaterial).set_shader_parameter("fade", 1.0)
 	if level > 0 and level != _level:
 		_set_flame_level(level)
 		_boost = 1.0 if level > 1 else 0.6
@@ -360,7 +566,7 @@ func _update_rings(dt: float) -> void:
 			continue
 		var e := 1.0 - (1.0 - u) * (1.0 - u)
 		_rings[i].scale = Vector3.ONE * lerpf(_ring_from[i], _ring_to[i], e)
-		_rings[i].position.z = 2.45 + e * 0.9
+		_rings[i].position.z = _tail_z + 0.2 + e * 0.9
 		(_rings[i].material_override as ShaderMaterial).set_shader_parameter("fade", (1.0 - u) * (1.0 - u))
 
 
@@ -430,47 +636,198 @@ func _build() -> void:
 	_paint.shader = preload("res://assets/cars/car_paint.gdshader")
 	_brake_mat = _make_emissive(Color(0.28, 0.005, 0.005), Color(1.0, 0.03, 0.01), 0.5)
 	_front_mat = _make_emissive(Color(0.8, 0.85, 0.9), Color(0.8, 0.9, 1.0), 1.8)
-
-	var scene: PackedScene = load(MODEL if is_player else MODEL_LOD1)
-	var model := scene.instantiate() as Node3D
-
-	var body := model.get_node("body") as MeshInstance3D
-	model.remove_child(body)
-	body.owner = null
-	body.position = Vector3(0, -PIVOT_Y, 0)
-	_lean.add_child(body)
-	_apply_materials(body)
-	_meshes.append(body)
-
-	_radius = PackedFloat32Array([0.35, 0.35, 0.362, 0.362])
-	for n: String in WHEELS:
-		var wheel := model.get_node("wheel_" + n) as MeshInstance3D
-		var cal := model.get_node("caliper_" + n) as MeshInstance3D
-		var pivot := Node3D.new()
-		pivot.position = wheel.position
-		_rig.add_child(pivot)
-		for node: MeshInstance3D in [wheel, cal]:
-			model.remove_child(node)
-			node.owner = null
-			node.position = Vector3.ZERO
-			pivot.add_child(node)
-			_apply_materials(node)
-			_meshes.append(node)
-			if not is_player:
-				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_steer_nodes.append(pivot)
-		_wheel_nodes.append(wheel)
-	model.free()
+	_helmet_mat = ShaderMaterial.new()
+	_helmet_mat.shader = preload("res://assets/cars/helmet.gdshader")
+	_suit2_mat = StandardMaterial3D.new()
+	_suit2_mat.roughness = 0.6
+	for c: Color in [Color(1.0, 0.04, 0.02), Color(0.04, 0.2, 1.0)]:
+		_siren_mats.append(_make_emissive(c.darkened(0.45), c, 0.15))
 
 	_build_shadow()
 	_build_flames()
 	_build_skids()
 	_build_smoke()
 	_build_wreck_smoke()
+	_build_damage_smoke()
 	_build_sparks()
 	_build_rings()
+	_build_bubble()
 	if is_player:
 		_build_spots()
+	set_headlights(_headlights)
+	set_process(false)
+
+
+func _mesh_child(model: Node, n: String) -> MeshInstance3D:
+	var mi := model.get_node_or_null(n) as MeshInstance3D
+	if mi:
+		model.remove_child(mi)
+		mi.owner = null
+		mi.position = Vector3.ZERO
+	return mi
+
+
+func _adopt(mi: MeshInstance3D, parent: Node3D, shadow: bool) -> void:
+	parent.add_child(mi)
+	_model_root.append(mi)
+	_meshes.append(mi)
+	_apply_materials(mi)
+	if not shadow:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _point(model: Node, n: String, fallback: Vector3) -> Vector3:
+	var p := model.get_node_or_null(n) as Node3D
+	return p.position if p else fallback
+
+
+func _load_body(body_name: String) -> void:
+	for n in _model_root:
+		n.get_parent().remove_child(n)
+		n.queue_free()
+	_model_root.clear()
+	_meshes.clear()
+	_steer_nodes.clear()
+	_wheel_nodes.clear()
+	_wheel_mesh.clear()
+	_stock_wheel.clear()
+	_wheel_size.clear()
+	_arms.clear()
+	_swheel = null
+	_ghost_applied = false
+	_body_name = body_name
+	_radius = PackedFloat32Array()
+
+	var suffix := "" if is_player else "_lod1"
+	var model := (load(DIR + body_name + suffix + ".glb") as PackedScene).instantiate() as Node3D
+	var low := Node3D.new()      # body parts hang below the lean pivot
+	low.position.y = -PIVOT_Y
+	_lean.add_child(low)
+	_model_root.append(low)
+	var body := _mesh_child(model, "body")
+	_adopt(body, low, true)
+	var box := body.mesh.get_aabb()
+	for i in 3:
+		_wings[i] = _mesh_child(model, "wing%d" % i)
+		if _wings[i]:
+			_adopt(_wings[i], low, true)
+
+	for i in 4:
+		var n: String = WHEELS[i]
+		var at := _point(model, "wheel_" + n, Vector3.ZERO)
+		var wheel := _mesh_child(model, "wheel_" + n)
+		var cal := _mesh_child(model, "caliper_" + n)
+		var pivot := Node3D.new()
+		pivot.position = at
+		_rig.add_child(pivot)
+		_model_root.append(pivot)
+		var spin := Node3D.new()
+		pivot.add_child(spin)
+		_adopt(wheel, spin, is_player)
+		_adopt(cal, pivot, is_player)
+		_steer_nodes.append(pivot)
+		_wheel_nodes.append(spin)
+		_wheel_mesh.append(wheel)
+		_stock_wheel.append(wheel.mesh)
+		var size := wheel.mesh.get_aabb().size
+		_radius.append(at.y)
+		_wheel_size.append(Vector2(at.y, size.x))
+		if i >= 2:
+			_rear_contact[i - 2] = Vector3(at.x, 0.0, at.z)
+
+	_seat = _point(model, "seat", Vector3(-0.36, 0.42, 0.2))
+	_exhausts = [_point(model, "ex_0", Vector3(-0.4, 0.37, 2.2)), _point(model, "ex_1", Vector3(0.4, 0.37, 2.2))]
+	_lamps = [_point(model, "lamp_l", Vector3(-0.65, 0.66, -2.15)), _point(model, "lamp_r", Vector3(0.65, 0.66, -2.15))]
+	_hood = _point(model, "hood", Vector3(0.0, 0.8, -1.4))
+	_tail_z = box.end.z
+	model.free()
+	_build_driver(low, suffix)
+
+	# move the effects to where this car has them
+	for i in _flames.size():
+		_flames[i].position = _exhausts[i] - Vector3(0, PIVOT_Y, 0)
+	for i in _smoke.size():
+		_smoke[i].position = _rear_contact[i] + Vector3(signf(_rear_contact[i].x) * 0.08, 0.24, 0.42)
+	for i in _spots.size():
+		_spots[i].position = _lamps[i]
+	if _nitro_light:
+		_nitro_light.position = Vector3(0, 0.5 - PIVOT_Y, _tail_z + 0.6)
+	for r in _rings:
+		r.position = Vector3(0, 0.6, _tail_z + 0.2)
+	_damage_smoke.position = _hood
+	(_shadow.mesh as PlaneMesh).size = Vector2(box.size.x + 0.35, box.size.z + 0.45)
+
+
+func _build_driver(parent: Node3D, suffix: String) -> void:
+	var model := (load(DIR + "driver" + suffix + ".glb") as PackedScene).instantiate() as Node3D
+	_driver = Node3D.new()
+	parent.add_child(_driver)
+	_model_root.append(_driver)
+	var torso := _mesh_child(model, "torso")
+	_adopt(torso, _driver, false)
+	torso.position = _seat
+	var helmet := _mesh_child(model, "helmet")
+	var head := _point(model, "helmet", Vector3(0, 0.61, 0.115))
+	_helmet = helmet
+	_adopt(helmet, _driver, false)
+	helmet.position = _seat + (head if head != Vector3.ZERO else Vector3(0, 0.61, 0.115))
+	var upper := _mesh_child(model, "upper")
+	if upper:
+		var fore := _mesh_child(model, "fore")
+		var glove := _mesh_child(model, "glove")
+		var wheel := _mesh_child(model, "swheel")
+		for side in 2:
+			var parts: Array = []
+			for src: MeshInstance3D in [upper, fore, glove]:
+				var mi := MeshInstance3D.new()
+				mi.mesh = src.mesh
+				_adopt(mi, _driver, false)
+				parts.append(mi)
+			_arms.append(parts)
+		_adopt(wheel, _driver, false)
+		wheel.position = _seat + Vector3(0, 0.29, -0.42)
+		_swheel = wheel
+		for src: MeshInstance3D in [upper, fore, glove]:
+			src.free()
+		_pose_arms(0.0)
+	model.free()
+
+
+func _apply_look() -> void:
+	set_paint(_look.paint)
+	_paint.set_shader_parameter("stripe", 0 if _body_name == "devriye" else clampi(int(_look.stripe), 0, 5))
+	_paint.set_shader_parameter("damage", _damage)
+	var helmet: Color = _look.helmet
+	var accent := Color(0.75, 0.05, 0.04) if helmet.s < 0.35 or helmet.h > 0.12 and helmet.h < 0.9 else Color(0.92, 0.93, 0.95)
+	_helmet_mat.set_shader_parameter("base", helmet)
+	_helmet_mat.set_shader_parameter("accent", accent)
+	_helmet_mat.set_shader_parameter("style", int(_look.get("helmet_style", 0)))
+	_suit2_mat.albedo_color = helmet
+	# wing choice; cars without a stock wing have no wing0
+	var wing := clampi(int(_look.wing), 0, 2)
+	for i in 3:
+		if _wings[i]:
+			_wings[i].visible = i == wing
+	# wheels
+	var rim := clampi(int(_look.rim), 0, 4)
+	var options: Node = null
+	if rim > 0:
+		options = (load(DIR + ("wheels" if is_player else "wheels_lod1") + ".glb") as PackedScene).instantiate()
+	for i in _wheel_mesh.size():
+		var wm := _wheel_mesh[i]
+		for s in wm.get_surface_override_material_count():
+			wm.set_surface_override_material(s, null)
+		if rim == 0:
+			wm.mesh = _stock_wheel[i]
+			wm.transform = Transform3D.IDENTITY
+		else:
+			wm.mesh = (options.get_node("r%d" % rim) as MeshInstance3D).mesh
+			var size := _wheel_size[i]
+			var basis := Basis.from_scale(Vector3(size.y / RIM_W, size.x / RIM_R, size.x / RIM_R))
+			wm.transform = Transform3D(Basis(Vector3.UP, PI) * basis if i % 2 == 0 else basis, Vector3.ZERO)
+		_apply_materials(wm)
+	if options:
+		options.free()
 	set_headlights(_headlights)
 
 
@@ -481,6 +838,11 @@ func _apply_materials(mi: MeshInstance3D) -> void:
 		var mat: Material
 		match key:
 			"paint": mat = _paint
+			"glass_dark": mat = _dark_glass_mat()
+			"helmet": mat = _helmet_mat
+			"suit2": mat = _suit2_mat
+			"siren_red": mat = _siren_mats[0]
+			"siren_blue": mat = _siren_mats[1]
 			"glass": mat = _glass_mat()
 			"light_brake": mat = _brake_mat
 			"light_front": mat = _front_mat
@@ -489,6 +851,14 @@ func _apply_materials(mi: MeshInstance3D) -> void:
 
 
 static var _glass: ShaderMaterial
+static var _dark_glass: ShaderMaterial
+
+static func _dark_glass_mat() -> ShaderMaterial:
+	if _dark_glass == null:
+		_dark_glass = ShaderMaterial.new()
+		_dark_glass.shader = preload("res://assets/cars/car_glass_dark.gdshader")
+	return _dark_glass
+
 
 static func _glass_mat() -> ShaderMaterial:
 	if _glass == null:
@@ -512,15 +882,6 @@ static func _shared_mat(key: String) -> StandardMaterial3D:
 		return _shared[key]
 	var m := StandardMaterial3D.new()
 	match key:
-		"glass":
-			m.albedo_color = Color(0.015, 0.022, 0.034, 0.86)
-			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			m.metallic = 0.55
-			m.metallic_specular = 0.9
-			m.roughness = 0.02
-			m.clearcoat_enabled = true
-			m.clearcoat = 1.0
-			m.clearcoat_roughness = 0.0
 		"carbon":
 			m.albedo_color = Color(0.018, 0.019, 0.023)
 			m.metallic = 0.25
@@ -565,6 +926,50 @@ static func _shared_mat(key: String) -> StandardMaterial3D:
 			m.roughness = 0.3
 		"light_rear":
 			m = _make_emissive(Color(0.45, 0.005, 0.005), Color(1.0, 0.025, 0.015), 2.4)
+		"livery":
+			m.albedo_color = Color(0.78, 0.80, 0.83)
+			m.metallic = 0.3
+			m.roughness = 0.25
+			m.emission_enabled = true
+			m.emission = Color(0.55, 0.58, 0.68)
+			m.emission_energy_multiplier = 0.10
+		"rim_dark":
+			m.albedo_color = Color(0.07, 0.075, 0.09)
+			m.metallic = 0.8
+			m.roughness = 0.32
+		"rim_gold":
+			m.albedo_color = Color(0.72, 0.50, 0.17)
+			m.metallic = 0.85
+			m.roughness = 0.28
+			m.emission_enabled = true
+			m.emission = Color(0.35, 0.22, 0.05)
+			m.emission_energy_multiplier = 0.12
+		"rim_white":
+			m.albedo_color = Color(0.80, 0.82, 0.85)
+			m.metallic = 0.25
+			m.roughness = 0.35
+		"accent":
+			m.albedo_color = Color(0.82, 0.04, 0.03)
+			m.metallic = 0.3
+			m.roughness = 0.3
+			m.emission_enabled = true
+			m.emission = Color(0.5, 0.02, 0.01)
+			m.emission_energy_multiplier = 0.25
+		"glow":
+			m = _make_emissive(Color(0.1, 0.5, 0.6), Color(0.15, 0.85, 1.0), 2.6)
+		"light_amber":
+			m = _make_emissive(Color(0.7, 0.3, 0.02), Color(1.0, 0.45, 0.02), 0.8)
+		"suit":
+			m.albedo_color = Color(0.075, 0.085, 0.115)
+			m.roughness = 0.75
+		"visor":
+			m.albedo_color = Color(0.02, 0.03, 0.05)
+			m.metallic = 0.9
+			m.metallic_specular = 0.9
+			m.roughness = 0.06
+		"glove":
+			m.albedo_color = Color(0.015, 0.015, 0.018)
+			m.roughness = 0.55
 		"interior":
 			m.albedo_color = Color(0.06, 0.056, 0.058)
 			m.roughness = 0.7
@@ -643,9 +1048,9 @@ func _build_flames() -> void:
 	if _flame_shader == null:
 		_flame_shader = Shader.new()
 		_flame_shader.code = FLAME_SHADER
-	for i in EXHAUSTS.size():
+	for i in _exhausts.size():
 		var root := Node3D.new()
-		root.position = EXHAUSTS[i] - Vector3(0, PIVOT_Y, 0)
+		root.position = _exhausts[i] - Vector3(0, PIVOT_Y, 0)
 		root.visible = false
 		_lean.add_child(root)
 		# outer glow plus a short white-hot core (rivals only get the outer layer)
@@ -708,8 +1113,8 @@ func _update_skids(on: bool) -> void:
 		return
 	var xf := global_transform
 	var up := xf.basis.y.normalized()
-	var p0: Vector3 = xf * REAR_CONTACT[0] + up * 0.015
-	var p1: Vector3 = xf * REAR_CONTACT[1] + up * 0.015
+	var p0: Vector3 = xf * _rear_contact[0] + up * 0.015
+	var p1: Vector3 = xf * _rear_contact[1] + up * 0.015
 	if not _skid_on:
 		_skid_on = true
 		_skid_prev[0] = p0
@@ -792,7 +1197,7 @@ func _build_smoke() -> void:
 		p.emitting = false
 		p.process_material = pm
 		p.draw_pass_1 = quad
-		p.position = REAR_CONTACT[i] + Vector3(signf(REAR_CONTACT[i].x) * 0.08, 0.24, 0.42)
+		p.position = _rear_contact[i] + Vector3(signf(_rear_contact[i].x) * 0.08, 0.24, 0.42)
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		p.visibility_aabb = AABB(Vector3(-12, -3, -12), Vector3(24, 8, 24))
 		add_child(p)
@@ -904,6 +1309,58 @@ func _build_rings() -> void:
 		mi.visible = false
 		_rig.add_child(mi)
 		_rings.append(mi)
+
+
+func _build_damage_smoke() -> void:
+	_damage_smoke = _wreck_smoke.duplicate() as GPUParticles3D
+	var pm := (_wreck_smoke.process_material as ParticleProcessMaterial).duplicate() as ParticleProcessMaterial
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.2, 1.0])
+	g.colors = PackedColorArray([Color(0.3, 0.3, 0.32, 0.0), Color(0.22, 0.22, 0.24, 0.45), Color(0.3, 0.3, 0.33, 0.0)])
+	var gt := GradientTexture1D.new()
+	gt.gradient = g
+	pm.color_ramp = gt
+	pm.emission_box_extents = Vector3(0.3, 0.05, 0.3)
+	_damage_smoke.process_material = pm
+	_damage_smoke.amount = maxi(8, int((30 if is_player else 14) * _density()))
+	_damage_smoke.lifetime = 1.1
+	_damage_smoke.emitting = false
+	add_child(_damage_smoke)
+
+
+func _build_bubble() -> void:
+	if _bubble_shader == null:
+		_bubble_shader = Shader.new()
+		_bubble_shader.code = BUBBLE_SHADER
+	var sphere := SphereMesh.new()
+	sphere.radius = 1.0
+	sphere.height = 2.0
+	sphere.radial_segments = 32
+	sphere.rings = 16
+	_bubble = MeshInstance3D.new()
+	_bubble.mesh = sphere
+	_bubble.scale = Vector3(1.55, 1.25, 2.9)
+	_bubble.position = Vector3(0, 0.45, 0)
+	var sm := ShaderMaterial.new()
+	sm.shader = _bubble_shader
+	_bubble.material_override = sm
+	_bubble.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_bubble.visible = false
+	_rig.add_child(_bubble)
+	# shock wave skill: a ring racing out over the road
+	_wave = MeshInstance3D.new()
+	var q := PlaneMesh.new()
+	q.size = Vector2(1, 1)
+	_wave.mesh = q
+	var wm := ShaderMaterial.new()
+	wm.shader = _ring_shader
+	wm.set_shader_parameter("color", Color(0.3, 0.75, 1.0))
+	wm.set_shader_parameter("thickness", 0.09)
+	_wave.material_override = wm
+	_wave.position.y = 0.45
+	_wave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_wave.visible = false
+	add_child(_wave)
 
 
 func _build_spots() -> void:

@@ -14,6 +14,14 @@ const TAP_TOP := 0.25        # touches above this share of the screen belong to 
 var active := false
 ## Easy scheme: the lane the player picked, -1 left, 0 middle, 1 right. Reset by set_active.
 var lane := 0
+## Special skill: "" hides the button.
+var skill := ""
+var skill_cd := 0.0
+var skill_max := 1.0
+## True for the one read() that carried a skill press.
+var skill_sent := false
+var _skill_taps := 0
+var _key_e := false
 ## Tests set this to replace the device sensor (screen coordinates, gravity points down).
 var sensor_override := Vector3.ZERO
 
@@ -51,6 +59,7 @@ func set_active(on: bool) -> void:
 	lane = 0
 	_hint_t = 6.0
 	_taps = 0
+	_skill_taps = 0
 	if not on:
 		release_all()
 	queue_redraw()
@@ -59,6 +68,7 @@ func release_all() -> void:
 	_fingers.clear()
 	_swipes.clear()
 	_taps = 0
+	_skill_taps = 0
 	_wheel = 0.0
 	_tilt = 0.0
 	queue_redraw()
@@ -81,6 +91,16 @@ func set_nitro_state(level: int, t: float, full: bool, locked: bool) -> void:
 	_nitro_t = t
 	_nitro_full = full
 	_nitro_locked = locked
+	queue_redraw()
+
+## Skill button state, taken from the car every frame.
+func set_skill(id: String, cd: float, cd_max: float) -> void:
+	var q := snappedf(maxf(cd, 0.0), 0.1)
+	if id == skill and is_equal_approx(q, skill_cd):
+		return
+	skill = id
+	skill_cd = q
+	skill_max = maxf(cd_max, 0.1)
 	queue_redraw()
 
 ## "perfect", "storm" or "" - which second-tap window is open right now.
@@ -121,6 +141,8 @@ func layout() -> void:
 		var d := 224.0 * k
 		_zones["nitro"] = Rect2(right - 30 - d, bottom - 6 - d, d, d)
 		_zones["brake"] = Rect2(left, bottom - 184 * k, 264 * k, 184 * k)
+		var sd := 150.0 * k
+		_zones["skill"] = Rect2(right - 30 - d - 46 - sd, bottom - 6 - sd, sd, sd)
 	else:
 		var brake: Rect2
 		if auto:
@@ -134,6 +156,9 @@ func layout() -> void:
 		var inward := maxf(k - 1.0, 0.0) * (600.0 if auto else 330.0) + (36.0 if auto else 8.0)
 		var nc := Vector2(brake.get_center().x - inward, brake.position.y - 34 - d * 0.5)
 		_zones["nitro"] = Rect2(nc - Vector2(d, d) * 0.5, Vector2(d, d))
+		var sd := 136.0 * k
+		# left of nitro, clear of its timing ring
+		_zones["skill"] = Rect2(nc.x - d * 0.5 - 42.0 - sd, nc.y - sd * 0.5, sd, sd)
 		match Game.settings.control:
 			"wheel":
 				_zones["wheel"] = Rect2(left + 8, bottom - WHEEL_R * 2.0 * k, WHEEL_R * 2.0 * k, WHEEL_R * 2.0 * k)
@@ -163,6 +188,8 @@ func _hit(p: Vector2) -> String:
 	var found := ""
 	var bd := INF
 	for role in _zones:
+		if role == "skill" and skill == "":
+			continue
 		var r: Rect2 = _zones[role]
 		if not r.grow(18.0 if role != "wheel" else 34.0).has_point(p):
 			continue
@@ -190,6 +217,8 @@ func handle_event(e: InputEvent) -> void:
 			elif role == "calib":
 				calibrate()
 				Sfx.play("click")
+			elif role == "skill":
+				_skill_taps = 1
 			elif role == "nitro":
 				_taps = mini(_taps + 1, 2)
 			elif role == "" and Game.settings.control == "easy" and e.position.y > size.y * TAP_TOP:
@@ -297,6 +326,13 @@ func read(inp: CarInput) -> void:
 		else:
 			nitro = held and (_nitro_out or Input.is_physical_key_pressed(KEY_SHIFT))
 	_nitro_out = nitro
+	var e_down := Input.is_physical_key_pressed(KEY_E)
+	if active and e_down and not _key_e:
+		_skill_taps = 1
+	_key_e = e_down
+	skill_sent = active and _skill_taps > 0 and skill != ""
+	_skill_taps = 0
+	inp.set("skill", skill_sent)
 	inp.steer = clampf(steer, -1.0, 1.0)
 	inp.brake = 1.0 if brake else 0.0
 	var auto := easy or bool(Game.settings.auto_gas)
@@ -337,6 +373,8 @@ func _draw() -> void:
 	else:
 		_pedal(_zones.brake, "FREN", _down("brake"), false)
 	_nitro(_zones.nitro, _down("nitro"))
+	if skill != "" and _zones.has("skill"):
+		_skill_button(_zones.skill, _down("skill"))
 	if _zones.has("wheel"):
 		_draw_wheel((_zones.wheel as Rect2).get_center())
 	for role in ["left", "right"]:
@@ -433,6 +471,44 @@ func _timing_ring(c: Vector2, rad: float) -> void:
 	var dir := Vector2.from_angle(ang.call(_nitro_t))
 	draw_line(c + dir * (rad - 18), c + dir * (rad + 18), UiTheme.INK, 13.0, true)
 	draw_line(c + dir * (rad - 16), c + dir * (rad + 16), Color.WHITE, 7.0, true)
+
+const SKILL_WORDS := {"sok": "ŞOK", "kalkan": "KALKAN", "turbo": "TURBO", "civi": "ÇİVİ"}
+
+## Round button with the cooldown sweeping back around it.
+func _skill_button(r: Rect2, down: bool) -> void:
+	var c := r.get_center()
+	var rad := r.size.x * 0.5 - (4.0 if down else 0.0)
+	var k := r.size.x / 136.0
+	var ready := skill_cd <= 0.0
+	draw_circle(c, rad, Color(UiTheme.ACCENT, 0.92) if ready and down else Color(UiTheme.PANEL, 0.7))
+	var ink := UiTheme.INK if ready and down else (UiTheme.TEXT if ready else Color(1, 1, 1, 0.35))
+	draw_arc(c, rad - 5 * k, 0, TAU, 56, Color(1, 1, 1, 0.18), 7.0 * k, true)
+	var part := 1.0 if ready else clampf(1.0 - skill_cd / skill_max, 0.0, 1.0)
+	if part > 0.0:
+		draw_arc(c, rad - 5 * k, -PI * 0.5, -PI * 0.5 + TAU * part, 56, UiTheme.ACCENT, 7.0 * k, true)
+	skill_icon(self, c + Vector2(0, -16 * k), 30.0 * k, skill, ink)
+	if ready:
+		UiTheme.text(self, c + Vector2(0, 42 * k), SKILL_WORDS.get(skill, "YETENEK"), int(28 * k), ink, UiTheme.font(true, true), 1, not down)
+	else:
+		UiTheme.text(self, c + Vector2(0, 44 * k), str(ceili(skill_cd)), int(36 * k), UiTheme.TEXT, UiTheme.font(true, true, true), 1)
+
+static func skill_icon(ci: CanvasItem, c: Vector2, r: float, id: String, col: Color) -> void:
+	match id:
+		"sok":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(r * 0.25, -r), c + Vector2(-r * 0.55, r * 0.15), c + Vector2(-r * 0.05, r * 0.15),
+				c + Vector2(-r * 0.25, r), c + Vector2(r * 0.55, -r * 0.2), c + Vector2(r * 0.05, -r * 0.2)]), col)
+		"kalkan":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r * 0.8, -r * 0.62), c + Vector2(r * 0.68, r * 0.3),
+				c + Vector2(0, r), c + Vector2(-r * 0.68, r * 0.3), c + Vector2(-r * 0.8, -r * 0.62)]), col)
+		"civi":
+			ci.draw_rect(Rect2(c.x - r, c.y + r * 0.35, r * 2.0, r * 0.3), col)
+			for i in 4:
+				var x := c.x - r + i * r * 0.5
+				ci.draw_colored_polygon(PackedVector2Array([Vector2(x + r * 0.04, c.y + r * 0.36), Vector2(x + r * 0.25, c.y - r * 0.65), Vector2(x + r * 0.46, c.y + r * 0.36)]), col)
+		_:
+			for i in 3:
+				var o := c + Vector2(0, -r * 0.55 + i * r * 0.55)
+				ci.draw_polyline(PackedVector2Array([o + Vector2(-r * 0.7, r * 0.34), o + Vector2(0, -r * 0.24), o + Vector2(r * 0.7, r * 0.34)]), col, r * 0.24)
 
 func _arrow(r: Rect2, side: float, down: bool) -> void:
 	var q := r.grow(-5.0) if down else r

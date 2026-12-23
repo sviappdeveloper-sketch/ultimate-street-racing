@@ -448,14 +448,15 @@ func _building(key: Variant, center: Vector3, b: Basis, wid: float, dep: float, 
 		_wall(fg, c[2], c[3], y - 3.0, y + height, y, tint, style, seed_ + 0.47)
 	var top := Vector3(0, height, 0)
 	if opts.get("pitched", false):
-		var tile := Color(0.55, 0.20, 0.12).darkened(rng.randf() * 0.35)
+		var roof_col: Color = opts.get("roof", Color(0.55, 0.20, 0.12))
+		var tile := roof_col.darkened(rng.randf() * 0.35 * (1.0 if roof_col.v < 0.8 else 0.25))
 		var o := 1.08
 		var e0: Vector3 = center - hx * o + hz * o + top
 		var e1: Vector3 = center + hx * o + hz * o + top
 		var e2: Vector3 = center + hx * o - hz * o + top
 		var e3: Vector3 = center - hx * o - hz * o + top
-		var r0 := center - hx * 0.6 + top + Vector3(0, dep * 0.26, 0)
-		var r1 := center + hx * 0.6 + top + Vector3(0, dep * 0.26, 0)
+		var r0 := center - hx * 0.6 + top + Vector3(0, dep * float(opts.get("roof_h", 0.26)), 0)
+		var r1 := center + hx * 0.6 + top + Vector3(0, dep * float(opts.get("roof_h", 0.26)), 0)
 		pg.quad(e0, e1, r1, r0, tile)
 		pg.quad(e2, e3, r0, r1, tile.darkened(0.2))
 		pg.tri(e1, e2, r1, tile.lightened(0.05))

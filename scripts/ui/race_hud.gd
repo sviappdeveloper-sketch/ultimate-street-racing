@@ -6,6 +6,9 @@ signal pause_pressed
 
 const PAD := 24.0
 const CAMERAS := ["YAKIN", "UZAK", "KAPUT"]
+const CHASE_MODES := ["kacak", "polis"]
+## Modes whose top-left corner shows their own panel instead of the race position.
+const OWN_PANEL := ["kacak", "polis", "drift", "hiz", "serbest"]
 
 var controls: TouchControls
 var race: Node
@@ -32,6 +35,22 @@ var _elim: Board
 var _net: Board
 var _ping: Board
 var _tags: Board
+var _panel: Board       # top-left in the special modes
+var _rows: Board        # fugitives, or speed cameras
+var _meters: Board      # YAKALANMA / KAÇIŞ
+var _health: Board
+var _chain: Board       # running drift
+var _goal: Board        # what to do, at the start
+var _state_chip: Board  # shield, shock, puncture
+var _alarm: Board       # red/blue screen edges while being caught
+var _cam_speeds: Array = []
+var _near_n := 0
+var _near_t := 0.0
+var _was_near := false
+var _ability_seen := false
+var _bank_seen := false
+var _dist := 0.0
+var _top_speed := 0.0
 var _burst_tween: Tween
 var _level := 0
 var _locked := false
@@ -75,6 +94,10 @@ func _ready() -> void:
 	add_child(_tags)
 	UiTheme.full(_tags)
 
+	_alarm = Board.new(_paint_alarm)
+	add_child(_alarm)
+	UiTheme.full(_alarm)
+
 	_root = UiTheme.safe_root(self)
 	_pos = _board(_paint_pos, Vector2(0, 0), Vector2(PAD, 18), Vector2(350, 104))
 	_list = _board(_paint_list, Vector2(0, 0), Vector2(PAD - 8, 134), Vector2(312, 190))
@@ -97,6 +120,14 @@ func _ready() -> void:
 	_speed = _board(_paint_speed, Vector2(1, 1), Vector2(-626, -222), Vector2(260, 154))
 	_nitro = _board(_paint_nitro, Vector2(0.5, 1), Vector2(-200, -52), Vector2(400, 40))
 	_draft = _board(_paint_tag, Vector2(0.5, 0), Vector2(-190, 132), Vector2(380, 40))
+
+	_panel = _board(_paint_panel, Vector2(0, 0), Vector2(PAD, 18), Vector2(350, 104))
+	_rows = _board(_paint_rows, Vector2(0, 0), Vector2(PAD - 8, 134), Vector2(340, 340))
+	_meters = _board(_paint_meters, Vector2(0.5, 0), Vector2(-290, 130), Vector2(580, 58))
+	_health = _board(_paint_health, Vector2(1, 0), Vector2(-PAD - 210, 232), Vector2(210, 44))
+	_chain = _board(_paint_chain, Vector2(0.5, 0), Vector2(-260, 134), Vector2(520, 92))
+	_goal = _board(_paint_tag, Vector2(0.5, 0), Vector2(-500, 132), Vector2(1000, 40))
+	_state_chip = _board(_paint_tag, Vector2(0.5, 1), Vector2(-200, -176), Vector2(400, 40))
 
 	controls = TouchControls.new()
 	controls.theme = UiTheme.theme()
@@ -133,10 +164,21 @@ func _arrange() -> void:
 			continue
 		edge = maxf(edge, r.end.x - m.x) if lefty else minf(edge, r.position.x - m.x)
 	var x := edge + 24.0 if lefty else edge - 260.0 - 24.0
+	var up := 222.0
+	if controls.skill != "":
+		var sk := controls.zone("skill")
+		if Game.settings.control == "easy":
+			# the skill button sits where the dial was: the dial goes beside the drift pad
+			var pad := controls.zone("brake")
+			x = pad.position.x - m.x - 260.0 - 24.0 if lefty else pad.end.x - m.x + 24.0
+		elif sk.end.y > controls.size.y - 222.0:
+			x = maxf(x, sk.end.x - m.x + 16.0) if lefty else minf(x, sk.position.x - m.x - 276.0)
+	_speed.offset_top = -up
+	_speed.offset_bottom = -up + 154.0
 	_speed.offset_left = x - width
 	_speed.offset_right = x - width + 260.0
 	var a := clampf(float(Game.settings.hud_alpha), 0.4, 1.0)
-	for c in [_pos, _list, _timer, _map, _speed, _nitro, _pause, _cam, _ping]:
+	for c in [_pos, _list, _timer, _map, _speed, _nitro, _pause, _cam, _ping, _panel, _rows, _meters, _health]:
 		(c as Control).modulate.a = a
 
 func _board(painter: Callable, anchor: Vector2, offset: Vector2, size: Vector2) -> Board:
@@ -154,6 +196,13 @@ func bind(r: Node) -> void:
 	_level = 0
 	_locked = false
 	_burst.modulate.a = 0.0
+	_cam_speeds = []
+	_near_n = 0
+	_near_t = 0.0
+	_ability_seen = false
+	_bank_seen = false
+	_dist = 0.0
+	_top_speed = 0.0
 	_arrange()
 
 ## Read a race field, with a default while the race does not provide it.
@@ -216,10 +265,17 @@ func _process(dt: float) -> void:
 	if mode == "zaman":
 		pos["best"] = RaceSetup.best_time(Game.race_opts)
 	_pos.put(pos)
+	_pos.visible = not mode in OWN_PANEL
 	var lt := UiTheme.time_text(maxf(float(_field("lap_time", 0.0)), 0.0))
-	_timer.put({"t": UiTheme.time_text(maxf(float(_field("time", 0.0)), 0.0)), "l": "" if mode == "eleme" else lt})
-	_list.visible = mode != "zaman"
+	var left_t := float(_field("time_left", -1.0))
+	if left_t >= 0.0:
+		_timer.put({"t": UiTheme.time_text(left_t), "l": "KALAN SÜRE", "hot": left_t < 10.0, "plain": true})
+	else:
+		_timer.put({"t": UiTheme.time_text(maxf(float(_field("time", 0.0)), 0.0)), "l": "" if mode in ["eleme", "kacak", "polis", "serbest", "hiz", "drift"] else lt})
+	_timer.visible = mode != "serbest"
+	_list.visible = mode != "zaman" and not mode in OWN_PANEL and not st.is_empty()
 	_update_list()
+	_update_modes(sim, mode, state, dt)
 
 	var mph := str(Game.settings.unit) == "mph"
 	_speed.put({"kmh": int(round(sim.kmh() * (0.621371 if mph else 1.0))), "gear": "R" if sim.speed() < -0.5 else str(sim.gear),
@@ -253,6 +309,9 @@ func _process(dt: float) -> void:
 		_net.put({"t": status})
 	# toasts stay under whatever banners are showing
 	var down := 56.0
+	var strip := _strip_bottom()
+	if strip > 0.0:
+		down = maxf(down, strip + 14.0 - _root.size.y * 0.25)
 	if _net.visible:
 		down = maxf(down, _net.offset_bottom + 14.0 - _root.size.y * 0.25)
 	_toast.offset_top = down
@@ -266,7 +325,7 @@ func _process(dt: float) -> void:
 	_wrong.visible = racing and sim.wrong_way
 	if _wrong.visible:
 		_wrong.modulate.a = 1.0 if Time.get_ticks_msec() % 600 < 420 else 0.55
-	_draft.visible = racing and sim.draft and not _net.visible
+	_draft.visible = racing and sim.draft and not _net.visible and _strip_bottom() == 0.0
 	_draft.offset_top = 182.0 if _elim.visible else 132.0
 	_draft.offset_bottom = _draft.offset_top + 40.0
 	_draft.put({"t": "RÜZGÂR KORİDORU  +NİTRO"})
@@ -285,6 +344,133 @@ func _process(dt: float) -> void:
 	if _dot_clock <= 0.0:
 		_dot_clock = 1.0 / 30.0
 		_update_dots(sim)
+
+func _strip_bottom() -> float:
+	var y := 0.0
+	for c: Control in [_meters, _chain, _goal]:
+		if c.visible:
+			y = maxf(y, c.offset_bottom)
+	return y
+
+func _num_of(o: Object, n: String, fallback := 0.0) -> float:
+	var v: Variant = o.get(n)
+	return fallback if v == null else float(v)
+
+## Everything the special modes and skills add on top of a plain race.
+func _update_modes(sim: CarSim, mode: String, state: String, dt: float) -> void:
+	var done := state == "finished"
+	var racing := state == "racing"
+	var v_ability: Variant = sim.get("ability")
+	var ability := "" if v_ability == null else str(v_ability)
+	if ability != controls.skill:
+		controls.set_skill(ability, _num_of(sim, "ab_cd"), _num_of(sim, "ab_max", 20.0))
+		_arrange()
+	controls.set_skill(ability, _num_of(sim, "ab_cd"), _num_of(sim, "ab_max", 20.0))
+
+	var own := mode in OWN_PANEL and not done
+	_panel.visible = own
+	_rows.visible = false
+	var mph := str(Game.settings.unit) == "mph"
+	var k := 0.621371 if mph else 1.0
+	var unit := "mph" if mph else "km/h"
+	if racing:
+		_dist += sim.vel.length() * dt
+		_top_speed = maxf(_top_speed, sim.kmh())
+	if own:
+		var heat := int(_field("heat", 1))
+		match mode:
+			"kacak":
+				_panel.put({"k": mode, "heat": heat, "blink": Time.get_ticks_msec() / 300 % 2})
+			"polis":
+				var targets: Array = _field("targets", [])
+				var rows := []
+				var left := 0
+				for t in targets:
+					var caught: bool = t.get("caught", false)
+					left += 0 if caught else 1
+					rows.append([str(t.get("name", "?")), t.get("color", Color.WHITE), int(round(clampf(float(t.get("hp", 1.0)), 0.0, 1.0) * 50.0)),
+						caught, int(round(float(t.get("dist", -1.0)) / 5.0) * 5.0)])
+				_panel.put({"k": mode, "left": left, "n": targets.size(), "heat": heat})
+				_rows.visible = not rows.is_empty()
+				_rows.put({"targets": rows})
+			"drift":
+				var score := float(_field("score", _num_of(sim, "drift_score")))
+				_panel.put({"k": mode, "score": int(score), "target": int(_field("score_target", 0))})
+			"hiz":
+				var cams: Array = _field("cams", [])
+				var sum := 0.0
+				var rows := []
+				while _cam_speeds.size() < cams.size():
+					_cam_speeds.append(-1.0)
+				for i in cams.size():
+					var v := float(cams[i].get("speed", -1.0))
+					if v >= 0.0:
+						sum += v
+						if _cam_speeds[i] < 0.0:
+							_shout("%d %s" % [roundi(v * k), unit], UiTheme.ACCENT)
+					_cam_speeds[i] = v
+					rows.append(roundi(v * k) if v >= 0.0 else -1)
+				_panel.put({"k": mode, "score": roundi(sum * k), "target": roundi(float(_field("score_target", 0)) * k), "unit": unit})
+				_rows.visible = not rows.is_empty()
+				_rows.put({"cams": rows, "unit": unit})
+			"serbest":
+				_panel.put({"k": mode, "km": snappedf(_dist / 1000.0, 0.1), "top": roundi(_top_speed * k), "unit": unit,
+					"title": str(_track.title) if _track else ""})
+
+	var bust := float(_field("bust", 0.0))
+	var chase := mode in CHASE_MODES and not done
+	_meters.visible = chase and mode == "kacak"
+	if _meters.visible:
+		_meters.put({"bust": int(round(clampf(bust, 0.0, 1.0) * 100.0)), "esc": int(round(clampf(float(_field("escape", 0.0)), 0.0, 1.0) * 100.0)),
+			"blink": Time.get_ticks_msec() / 250 % 2 if bust > 0.6 else 0})
+	_alarm.visible = chase and mode == "kacak" and bust > 0.15
+	if _alarm.visible:
+		_alarm.put({"a": snappedf(clampf(bust, 0.0, 1.0), 0.05), "side": Time.get_ticks_msec() / 320 % 2})
+	var hp := _num_of(sim, "hp", 1.0)
+	_health.visible = not done and (chase or hp < 0.995)
+	if _health.visible:
+		_health.put({"hp": int(round(clampf(hp, 0.0, 1.0) * 40.0))})
+
+	# the running drift and its multiplier
+	var chain := _num_of(sim, "chain")
+	_chain.visible = not done and chain >= 1.0 and mode == "drift"
+	if _chain.visible:
+		_chain.put({"v": int(chain), "x": snappedf(_num_of(sim, "combo", 1.0), 0.1)})
+
+	var goal := str(_field("objective", ""))
+	_goal.visible = goal != "" and (state == "countdown" or (racing and float(_field("time", 0.0)) < 5.0))
+	if _goal.visible:
+		_goal.put({"t": goal, "hot": true})
+		_chain.visible = false
+		_meters.visible = false
+
+	var chip := ""
+	if _num_of(sim, "emp_t") > 0.0:
+		chip = "ŞOKA YAKALANDIN  %d sn" % ceili(_num_of(sim, "emp_t"))
+	elif _num_of(sim, "tire_t") > 0.0:
+		chip = "LASTİK PATLADI  %d sn" % ceili(_num_of(sim, "tire_t"))
+	elif _num_of(sim, "shield_t") > 0.0:
+		chip = "KALKAN  %d sn" % ceili(_num_of(sim, "shield_t"))
+	_state_chip.visible = not done and chip != ""
+	if _state_chip.visible:
+		_state_chip.put({"t": chip})
+
+	# one-tick events, read as edges
+	_near_t = maxf(0.0, _near_t - dt)
+	var near := bool(sim.get("ev_near"))
+	if near and not _was_near:
+		_near_n = _near_n + 1 if _near_t > 0.0 else 1
+		_near_t = 3.0
+		_shout("KIL PAYI!" if _near_n < 2 else "KIL PAYI  x%d" % _near_n, UiTheme.TEXT)
+	_was_near = near
+	var used := str(sim.get("ev_ability")) if sim.get("ev_ability") != null else ""
+	if used != "" and not _ability_seen and Game.ABILITIES.has(used):
+		_shout(UiTheme.upper(str(Game.ABILITIES[used].name)) + "!", UiTheme.ACCENT)
+	_ability_seen = used != ""
+	var bank := _num_of(sim, "ev_bank")
+	if bank >= 1.0 and not _bank_seen and mode == "drift":
+		_shout("+%s PUAN" % UiTheme.num(bank), UiTheme.GOOD)
+	_bank_seen = bank >= 1.0
 
 ## Read from the standings so the HUD does not depend on how the race names its own field
 ## (a Node3D race cannot declare `position`).
@@ -468,8 +654,10 @@ func _paint_timer(c: Control, d: Dictionary) -> void:
 	var num := UiTheme.font(true, true, true)
 	UiTheme.slab(c, Rect2(50, 0, 240, 64), UiTheme.PANEL)
 	UiTheme.slab(c, Rect2(60, 62, 220, 4), UiTheme.ACCENT, 1.0)
-	UiTheme.text(c, Vector2(170, 52), d.t, 52, UiTheme.TEXT, num, 1)
-	if d.l != "":
+	UiTheme.text(c, Vector2(170, 52), d.t, 52, UiTheme.DANGER.lightened(0.2) if d.get("hot", false) else UiTheme.TEXT, num, 1)
+	if d.get("plain", false):
+		UiTheme.text(c, Vector2(166, 95), d.l, 24, UiTheme.MUTED, UiTheme.font(false, true), 1)
+	elif d.l != "":
 		UiTheme.slab(c, Rect2(72, 72, 184, 32), UiTheme.PANEL_SOFT)
 		UiTheme.text(c, Vector2(164, 97), "TUR  " + d.l, 28, UiTheme.TEXT, UiTheme.font(false, true, true), 1)
 
@@ -524,7 +712,7 @@ func _paint_timing(c: Control, d: Dictionary) -> void:
 
 func _paint_burst(c: Control, d: Dictionary) -> void:
 	var f := UiTheme.font(true, true)
-	var size := 46 if d.t == "KAÇTI" else 68
+	var size := 46 if d.t == "KAÇTI" else (68 if str(d.t).length() < 13 else 56)
 	var p := Vector2(c.size.x * 0.5 - UiTheme.text_width(d.t, size, f) * 0.5, 62)
 	c.draw_string_outline(f, p, d.t, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 16, UiTheme.INK)
 	UiTheme.text(c, p, d.t, size, d.c, f, 0, false)
@@ -642,6 +830,112 @@ func _paint_wrong(c: Control, d: Dictionary) -> void:
 	c.draw_line(o + Vector2(20, -7), o + Vector2(20, 30), Color.WHITE, 9.0)
 	c.draw_line(o + Vector2(-20, -7), o + Vector2(-20, 10), Color.WHITE, 9.0)
 	c.draw_colored_polygon(PackedVector2Array([o + Vector2(-36, 8), o + Vector2(-4, 8), o + Vector2(-20, 32)]), Color.WHITE)
+
+# ---------------------------------------------------------------- special modes
+
+func _paint_panel(c: Control, d: Dictionary) -> void:
+	var num := UiTheme.font(true, true, true)
+	var cap := UiTheme.font(false, true)
+	var chase: bool = d.k in CHASE_MODES
+	var edge := UiTheme.ACCENT
+	if chase:
+		edge = UiTheme.COP_RED if d.k == "kacak" else UiTheme.COP_BLUE
+		if d.get("blink", 0) == 1:
+			edge = UiTheme.COP_BLUE
+	UiTheme.slab(c, Rect2(0, 0, 330, 104), UiTheme.PANEL)
+	UiTheme.slab(c, Rect2(0, 0, 30, 104), edge)
+	match d.k:
+		"kacak":
+			UiTheme.text(c, Vector2(46, 32), "ARANMA SEVİYESİ", 21, UiTheme.MUTED, cap)
+			UiTheme.stars(c, Vector2(170, 70), d.heat, 5, 22.0, edge.lightened(0.3))
+		"polis":
+			UiTheme.text(c, Vector2(46, 32), "KALAN KAÇAK", 21, UiTheme.MUTED, cap)
+			var w := UiTheme.text(c, Vector2(44, 92), str(d.left), 66, UiTheme.TEXT, num)
+			UiTheme.text(c, Vector2(50 + w, 90), "/%d" % d.n, 34, UiTheme.MUTED, num)
+			UiTheme.stars(c, Vector2(236, 72), d.heat, 5, 11.0, UiTheme.COP_BLUE.lightened(0.35))
+		"drift", "hiz":
+			UiTheme.text(c, Vector2(46, 30), "DRIFT PUANI" if d.k == "drift" else "TOPLAM HIZ", 21, UiTheme.ACCENT, cap)
+			UiTheme.text(c, Vector2(44, 80), UiTheme.num(d.score), 56, UiTheme.TEXT, num)
+			if d.target > 0:
+				UiTheme.text(c, Vector2(300, 30), "HEDEF %s" % UiTheme.num(d.target), 21, UiTheme.MUTED, cap, 2)
+				c.draw_rect(Rect2(40, 90, 262, 7), Color(1, 1, 1, 0.16))
+				c.draw_rect(Rect2(40, 90, 262 * clampf(float(d.score) / d.target, 0.0, 1.0), 7), UiTheme.GOOD if d.score >= d.target else UiTheme.ACCENT)
+		"serbest":
+			UiTheme.text(c, Vector2(46, 34), "SERBEST SÜRÜŞ", 30, UiTheme.ACCENT, UiTheme.font(true, true))
+			UiTheme.text(c, Vector2(44, 62), d.title, 25, UiTheme.TEXT, cap)
+			UiTheme.text(c, Vector2(40, 92), "%.1f km  ·  en hızlı %d %s" % [d.km, d.top, d.unit], 23, UiTheme.MUTED, UiTheme.font(false, true, true))
+
+func _paint_rows(c: Control, d: Dictionary) -> void:
+	var f := UiTheme.font(true, true)
+	var cap := UiTheme.font(false, true)
+	var num := UiTheme.font(true, true, true)
+	var y := 0.0
+	if d.has("cams"):
+		for i in d.cams.size():
+			var v: int = d.cams[i]
+			UiTheme.slab(c, Rect2(0, y, 270, 36), UiTheme.PANEL_SOFT)
+			UiTheme.text(c, Vector2(20, y + 27), "KAMERA %d" % (i + 1), 25, UiTheme.TEXT if v >= 0 else UiTheme.MUTED, cap)
+			UiTheme.text(c, Vector2(248, y + 28), "%d %s" % [v, d.unit] if v >= 0 else "–", 26, UiTheme.ACCENT if v >= 0 else UiTheme.MUTED, num, 2)
+			y += 41.0
+		return
+	for t in d.targets:
+		var caught: bool = t[3]
+		UiTheme.slab(c, Rect2(0, y, 330, 58), UiTheme.PANEL_SOFT if not caught else Color(UiTheme.COP_BLUE.darkened(0.6), 0.75), 0.14)
+		UiTheme.slab(c, Rect2(16, y + 10, 14, 38), t[1], 0.25)
+		UiTheme.text(c, Vector2(42, y + 28), str(t[0]).left(14), 27, UiTheme.TEXT, f)
+		if caught:
+			UiTheme.text(c, Vector2(40, y + 52), "YAKALANDI", 22, UiTheme.GOOD, cap)
+		else:
+			for i in 10:
+				var lit := i < ceili(t[2] / 5.0)
+				UiTheme.slab(c, Rect2(42 + i * 20.0, y + 37, 19, 12), UiTheme.COP_RED if lit else Color(1, 1, 1, 0.14), 0.4)
+			if t[4] >= 0:
+				UiTheme.text(c, Vector2(312, y + 29), "%d m" % t[4], 24, UiTheme.MUTED, num, 2)
+		y += 64.0
+
+func _paint_meters(c: Control, d: Dictionary) -> void:
+	var cap := UiTheme.font(true, true)
+	var half := c.size.x * 0.5 - 8.0
+	for i in 2:
+		var x := i * (half + 16.0)
+		var v: int = d.bust if i == 0 else d.esc
+		var col := UiTheme.COP_RED if i == 0 else UiTheme.GOOD
+		var hot: bool = i == 0 and d.blink == 1
+		UiTheme.slab(c, Rect2(x, 0, half, 54), Color(UiTheme.COP_RED, 0.92) if hot else UiTheme.PANEL, 0.16)
+		UiTheme.text(c, Vector2(x + 22, 26), "YAKALANMA" if i == 0 else "KAÇIŞ", 24, UiTheme.TEXT, cap)
+		UiTheme.text(c, Vector2(x + half - 18, 26), "%%%d" % v, 24, UiTheme.TEXT, UiTheme.font(true, true, true), 2)
+		UiTheme.slab(c, Rect2(x + 14, 34, half - 28, 14), Color(1, 1, 1, 0.16), 0.4)
+		if v > 0:
+			UiTheme.slab(c, Rect2(x + 14, 34, maxf((half - 28) * v / 100.0, 8.0), 14), Color.WHITE if hot else col, 0.4)
+
+func _paint_health(c: Control, d: Dictionary) -> void:
+	var low: bool = d.hp <= 12
+	UiTheme.slab(c, Rect2(0, 0, 210, 42), UiTheme.PANEL, 0.14, UiTheme.DANGER if low else Color.TRANSPARENT)
+	UiTheme.text(c, Vector2(14, 29), "ARAÇ", 22, UiTheme.DANGER.lightened(0.3) if low else UiTheme.MUTED, UiTheme.font(false, true))
+	for i in 10:
+		UiTheme.slab(c, Rect2(68 + i * 13.0, 11, 12, 20), (UiTheme.DANGER if low else UiTheme.GOOD) if i < ceili(d.hp / 4.0) else Color(1, 1, 1, 0.14), 0.35)
+
+func _paint_chain(c: Control, d: Dictionary) -> void:
+	var f := UiTheme.font(true, true, true)
+	var s := "+%s" % UiTheme.num(d.v)
+	var w := UiTheme.text_width(s, 60, f)
+	var x := c.size.x * 0.5 - (w + 104.0) * 0.5
+	c.draw_string_outline(f, Vector2(x, 62), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 60, 14, UiTheme.INK)
+	UiTheme.text(c, Vector2(x, 62), s, 60, UiTheme.TEXT, f, 0, false)
+	UiTheme.slab(c, Rect2(x + w + 18, 14, 92, 50), UiTheme.ACCENT)
+	UiTheme.text(c, Vector2(x + w + 64, 52), "x%.1f" % d.x, 36, UiTheme.INK, f, 1, false)
+	UiTheme.text(c, Vector2(c.size.x * 0.5, 88), "Duvara değersen puan gider", 21, UiTheme.MUTED, UiTheme.font(false, true), 1)
+
+## Red and blue creeping in from the sides as the police close in.
+func _paint_alarm(c: Control, d: Dictionary) -> void:
+	var w: float = 40.0 + 110.0 * float(d.a)
+	var h := c.size.y
+	for i in 2:
+		var col := UiTheme.COP_RED if (i + d.side) % 2 == 0 else UiTheme.COP_BLUE
+		var x0 := 0.0 if i == 0 else c.size.x
+		var x1: float = w if i == 0 else c.size.x - w
+		c.draw_polygon(PackedVector2Array([Vector2(x0, 0), Vector2(x1, 0), Vector2(x1, h), Vector2(x0, h)]),
+			PackedColorArray([Color(col, 0.6 * d.a + 0.15), Color(col, 0.0), Color(col, 0.0), Color(col, 0.6 * d.a + 0.15)]))
 
 # ---------------------------------------------------------------- pause and back
 
