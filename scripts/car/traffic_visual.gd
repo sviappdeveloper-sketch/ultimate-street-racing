@@ -37,6 +37,10 @@ func setup(kind: int, paint: Color) -> void:
 		add_child(_model)
 		_body = _model.get_node("body") as MeshInstance3D
 		for i in _body.mesh.get_surface_count():
+			var nm: String = _body.mesh.surface_get_material(i).resource_name
+			_body.set_surface_override_material(i, _paint_material(paint) if nm == "paint" else _material(nm))
+		MeshBaker.bake(_body, [_material("light_brake"), _material("ind_l"), _material("ind_r")])
+		for i in _body.mesh.get_surface_count():
 			_surface[_body.mesh.surface_get_material(i).resource_name] = i
 		for n: String in ["fl", "fr", "rl", "rr"]:
 			var w := _model.get_node("wheel_" + n) as MeshInstance3D
@@ -45,9 +49,13 @@ func setup(kind: int, paint: Color) -> void:
 			w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			for i in w.mesh.get_surface_count():
 				w.set_surface_override_material(i, _material(w.mesh.surface_get_material(i).resource_name))
+			MeshBaker.bake(w)
+			w.visibility_range_end = 130.0
 		_add_shadow(SIZES[kind])
 	var col := TAXI_YELLOW if type == 3 else paint
 	for key: String in _surface:
+		if key == "baked":
+			continue
 		var mat: Material = _paint_material(col) if key == "paint" else _material(key)
 		_body.set_surface_override_material(_surface[key], mat)
 	set_process(false)

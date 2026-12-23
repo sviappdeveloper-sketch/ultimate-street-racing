@@ -57,15 +57,82 @@ static func slant(r: Rect2, skew := SKEW) -> PackedVector2Array:
 		r.position + Vector2(d, 0), Vector2(r.end.x, r.position.y),
 		Vector2(r.end.x - d, r.end.y), Vector2(r.position.x, r.end.y)])
 
-static func slab(ci: CanvasItem, r: Rect2, col: Color, skew := SKEW, edge := Color.TRANSPARENT, edge_w := 2.0) -> void:
-	var p := slant(r, skew)
-	ci.draw_colored_polygon(p, col)
-	var outline := p.duplicate()
-	outline.append(p[0])
+## Every slab, tick and bar goes to the GPU as one triangle list with soft edges. Between batch_begin and
+## batch_end all of them share a single draw call, which matters a lot on phones.
+static var _bv := PackedVector2Array()
+static var _bc := PackedColorArray()
+static var _bi := PackedInt32Array()
+static var _batching := false
+
+static func batch_begin() -> void:
+	_batching = true
+
+static func batch_end(ci: CanvasItem) -> void:
+	_batching = false
+	if _bi.size() > 0:
+		RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), _bi, _bv, _bc)
+	_bv = PackedVector2Array()
+	_bc = PackedColorArray()
+	_bi = PackedInt32Array()
+
+## Moves the sides of a clockwise convex polygon outwards by d.
+static func _grown(p: PackedVector2Array, d: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var n := p.size()
+	for i in n:
+		var e0 := (p[i] - p[(i + n - 1) % n]).normalized()
+		var e1 := (p[(i + 1) % n] - p[i]).normalized()
+		var n0 := Vector2(e0.y, -e0.x)
+		var n1 := Vector2(e1.y, -e1.x)
+		out.append(p[i] + (n0 + n1) * (d / maxf(1.0 + n0.dot(n1), 0.35)))
+	return out
+
+static func _ring(a: PackedVector2Array, ca: Color, b: PackedVector2Array, cb: Color) -> void:
+	var o := _bv.size()
+	var n := a.size()
+	for i in n:
+		_bv.append(a[i])
+		_bc.append(ca)
+		_bv.append(b[i])
+		_bc.append(cb)
+		var j := (i + 1) % n
+		_bi.append_array(PackedInt32Array([o + i * 2, o + i * 2 + 1, o + j * 2, o + j * 2, o + i * 2 + 1, o + j * 2 + 1]))
+
+## Clockwise convex polygon with a soft edge and an optional border.
+static func convex(ci: CanvasItem, p: PackedVector2Array, col: Color, edge := Color.TRANSPARENT, edge_w := 2.0) -> void:
+	var single := not _batching
+	var soft := 0.6
+	var inner := _grown(p, -soft)
+	var o := _bv.size()
+	for v in inner:
+		_bv.append(v)
+		_bc.append(col)
+	for i in range(1, inner.size() - 1):
+		_bi.append_array(PackedInt32Array([o, o + i, o + i + 1]))
 	if edge.a > 0.0:
-		ci.draw_polyline(outline, edge, edge_w, true)
+		var h := edge_w * 0.5
+		var clear := Color(edge, 0.0)
+		var i0 := _grown(p, -h - soft)
+		var i1 := _grown(p, -h + soft)
+		var o0 := _grown(p, h - soft)
+		_ring(i0, clear, i1, edge)
+		_ring(i1, edge, o0, edge)
+		_ring(o0, edge, _grown(p, h + soft), clear)
 	else:
-		ci.draw_polyline(outline, Color(col.r, col.g, col.b, col.a * 0.6), 1.0, true)
+		_ring(inner, col, _grown(p, soft), Color(col, 0.0))
+	if single:
+		batch_end(ci)
+
+static func tick(ci: CanvasItem, a: Vector2, b: Vector2, col: Color, w: float) -> void:
+	var s := (b - a).normalized().orthogonal() * (w * 0.5)
+	var p := PackedVector2Array([a + s, b + s, b - s, a - s])
+	if (p[1] - p[0]).cross(p[2] - p[1]) < 0.0:
+		p.reverse()
+	convex(ci, p, col)
+
+static func slab(ci: CanvasItem, r: Rect2, col: Color, skew := SKEW, edge := Color.TRANSPARENT, edge_w := 2.0) -> void:
+	if r.size.x > 0.5 and r.size.y > 0.5:
+		convex(ci, slant(r, skew), col, edge, edge_w)
 
 static func box(bg: Color, skew := SKEW, border := Color.TRANSPARENT, left := 0, bottom := 0) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()

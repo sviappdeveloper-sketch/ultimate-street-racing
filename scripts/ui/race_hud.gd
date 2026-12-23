@@ -756,6 +756,7 @@ func _paint_speed(c: Control, d: Dictionary) -> void:
 	c.draw_colored_polygon(dome, Color(UiTheme.INK, 0.55))
 	var n := 36
 	var lit: int = int(round(d.rpm / 80.0 * n))
+	UiTheme.batch_begin()
 	for i in n:
 		var a := lerpf(a0, a1, (i + 0.5) / n)
 		var dir := Vector2.from_angle(a)
@@ -768,7 +769,8 @@ func _paint_speed(c: Control, d: Dictionary) -> void:
 			if d.n > 0 and not red:
 				col = [UiTheme.ACCENT, UiTheme.CYAN, UiTheme.VIOLET][d.n - 1]
 		var inner := r - lerpf(9.0, 20.0, float(i) / n)
-		c.draw_line(mid + dir * inner, mid + dir * r, col, 5.5, true)
+		UiTheme.tick(c, mid + dir * inner, mid + dir * r, col, 5.5)
+	UiTheme.batch_end(c)
 	UiTheme.text(c, Vector2(mid.x - 4, 108), str(d.kmh), 80, UiTheme.TEXT, UiTheme.font(true, true, true), 1)
 	UiTheme.slab(c, Rect2(mid.x - 54, 116, 46, 34), UiTheme.ACCENT)
 	UiTheme.text(c, Vector2(mid.x - 32, 144), d.gear, 32, UiTheme.INK, UiTheme.font(true, true), 1, false)
@@ -781,6 +783,7 @@ func _paint_nitro(c: Control, d: Dictionary) -> void:
 	UiTheme.text(c, Vector2(17, 33), "N2O", 24, UiTheme.ACCENT, UiTheme.font(true, true))
 	var v: float = d.v / 100.0 * n
 	var lit: Color = [UiTheme.ACCENT, Color(1.0, 0.95, 0.78), UiTheme.CYAN, UiTheme.VIOLET][d.on]
+	UiTheme.batch_begin()
 	for i in n:
 		var r := Rect2(60 + i * w, 12, w - 2.0, 22)
 		UiTheme.slab(c, r, Color(1, 1, 1, 0.13), 0.45)
@@ -788,6 +791,7 @@ func _paint_nitro(c: Control, d: Dictionary) -> void:
 		if part > 0.0:
 			UiTheme.slab(c, Rect2(r.position, Vector2(maxf(r.size.x * part, 11.0), r.size.y)),
 				lit, 0.45)
+	UiTheme.batch_end(c)
 
 func _paint_tag(c: Control, d: Dictionary) -> void:
 	var f := UiTheme.font(true, true)
@@ -886,9 +890,11 @@ func _paint_rows(c: Control, d: Dictionary) -> void:
 		if caught:
 			UiTheme.text(c, Vector2(40, y + 52), "YAKALANDI", 22, UiTheme.GOOD, cap)
 		else:
+			UiTheme.batch_begin()
 			for i in 10:
 				var lit := i < ceili(t[2] / 5.0)
 				UiTheme.slab(c, Rect2(42 + i * 20.0, y + 37, 19, 12), UiTheme.COP_RED if lit else Color(1, 1, 1, 0.14), 0.4)
+			UiTheme.batch_end(c)
 			if t[4] >= 0:
 				UiTheme.text(c, Vector2(312, y + 29), "%d m" % t[4], 24, UiTheme.MUTED, num, 2)
 		y += 64.0
@@ -912,8 +918,10 @@ func _paint_health(c: Control, d: Dictionary) -> void:
 	var low: bool = d.hp <= 12
 	UiTheme.slab(c, Rect2(0, 0, 210, 42), UiTheme.PANEL, 0.14, UiTheme.DANGER if low else Color.TRANSPARENT)
 	UiTheme.text(c, Vector2(14, 29), "ARAÇ", 22, UiTheme.DANGER.lightened(0.3) if low else UiTheme.MUTED, UiTheme.font(false, true))
+	UiTheme.batch_begin()
 	for i in 10:
 		UiTheme.slab(c, Rect2(68 + i * 13.0, 11, 12, 20), (UiTheme.DANGER if low else UiTheme.GOOD) if i < ceili(d.hp / 4.0) else Color(1, 1, 1, 0.14), 0.35)
+	UiTheme.batch_end(c)
 
 func _paint_chain(c: Control, d: Dictionary) -> void:
 	var f := UiTheme.font(true, true, true)

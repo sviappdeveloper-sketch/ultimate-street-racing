@@ -777,7 +777,7 @@ func _update_traffic(dt: float) -> void:
 		var d := absf(wrapf(q[0] - player.s, -track.length * 0.5, track.length * 0.5))
 		var gone := core.traffic_gone(i)
 		var since: float = core.time - core.traffic_hit[i] if gone else 0.0
-		if d > 330.0 or since > 1.6:
+		if d > 260.0 or since > 1.6:
 			v.visible = false
 			continue
 		v.visible = true

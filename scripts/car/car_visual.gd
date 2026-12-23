@@ -399,11 +399,23 @@ func sync(sim: CarSim, inp: CarInput, dt: float) -> void:
 		if p.emitting != smoking:
 			p.emitting = smoking
 	_update_skids(slide)
+	_rest_effects()
 
 
 # ---------------------------------------------------------------- driver, damage and skills
 
 ## Values that only some simulations have (hp, shield_t, emp_t, ev_ability).
+## Effects that are not running cost nothing: idle particle systems are hidden.
+func _rest_effects() -> void:
+	for c in get_children():
+		if c is GPUParticles3D:
+			if c.emitting:
+				c.set_meta("until", _time + c.lifetime)
+				c.visible = true
+			elif c.visible and _time > float(c.get_meta("until", 0.0)):
+				c.visible = false
+
+
 func _sim(sim: CarSim, key: String, fallback: Variant) -> Variant:
 	var v: Variant = sim.get(key)
 	return fallback if v == null else v
@@ -848,6 +860,7 @@ func _apply_materials(mi: MeshInstance3D) -> void:
 			"light_front": mat = _front_mat
 			_: mat = _shared_mat(key)
 		mi.set_surface_override_material(i, mat)
+	MeshBaker.bake(mi, [_suit2_mat, _brake_mat, _front_mat] + _siren_mats)
 
 
 static var _glass: ShaderMaterial
