@@ -8,6 +8,7 @@ const STEP := 2.0
 var id := ""
 var title := ""
 var laps := 2
+var theme := "bogaz"
 var count := 0
 var length := 0.0
 var pos := PackedVector3Array()
@@ -26,6 +27,7 @@ static func create(def: Dictionary) -> TrackData:
 	t.id = def.id
 	t.title = def.title
 	t.laps = def.laps
+	t.theme = def.get("theme", "bogaz")
 	t._build(def.points)
 	for z in def.get("zones", []):
 		t.zones.append({"name": z[0], "from": z[1] * t.length, "to": z[2] * t.length})

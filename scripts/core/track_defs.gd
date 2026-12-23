@@ -5,6 +5,7 @@ class_name TrackDefs
 const BOGAZ := {
 	"id": "bogaz",
 	"title": "Boğaz Gecesi",
+	"place": "İstanbul", "theme": "bogaz", "weather": "acik", "tod": "aksam",
 	"laps": 2,
 	"points": [
 		[0, 3, 0, 9], [0, 3, -160, 9], [0, 3, -330, 9], [45, 4, -470, 8.5],
@@ -22,7 +23,11 @@ const BOGAZ := {
 	"zones": [["city", 0.0, 0.24], ["bridge", 0.31, 0.50], ["hill", 0.50, 0.60], ["tunnel", 0.60, 0.70], ["coast", 0.70, 0.97], ["city", 0.97, 1.0]],
 }
 
+static func all() -> Array:
+	return [BOGAZ] + TrackLayouts.ALL
+
 static func get_def(id: String) -> Dictionary:
-	match id:
-		_:
-			return BOGAZ
+	for d in all():
+		if d.id == id:
+			return d
+	return BOGAZ
