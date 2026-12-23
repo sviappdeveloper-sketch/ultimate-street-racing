@@ -30,6 +30,7 @@ func _ready() -> void:
 	UiTheme.full(self)
 	var dim := ColorRect.new()
 	dim.color = Color(0.008, 0.012, 0.03, 0.9)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE      # taps belong to the box itself
 	add_child(dim)
 	UiTheme.full(dim)
 	var safe := UiTheme.safe_root(self)
@@ -46,6 +47,7 @@ func _ready() -> void:
 		UiTheme.slab(_box, Rect2(0, 0, 40, 260), UiTheme.ACCENT, 0.08)
 		UiTheme.text(_box, Vector2(1340, 234), "%d/%d   devam için dokun" % [at + 1, lines.size()], 26, UiTheme.MUTED, UiTheme.font(false, true), 2))
 	_portrait = UiPortrait.new()
+	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.add_child(_portrait)
 	_tag = Control.new()
 	_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
