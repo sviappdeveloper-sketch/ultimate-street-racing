@@ -261,7 +261,7 @@ const CHAPTERS := [
 					{"who": "tuna", "text": "O gece, son virajdan önce abinin stop lambası üç kez yanıp söndü."},
 					{"who": "arda", "text": "Fren mi yaptı?"},
 					{"who": "tuna", "text": "Pedalı pompaladı. İnsan bunu fren tutmayınca yapar."},
-					{"who": "tuna", "text": "Al, anahtar. Gölge N senin. Gerisini Uzak Doğu'da Kenji bilir."},
+					{"who": "tuna", "text": "Al, anahtar. Nocturne N senin. Gerisini Uzak Doğu'da Kenji bilir."},
 				],
 				"after_lose": [
 					{"who": "tuna", "text": "Son viraja baktın. Aynaya da bakacaktın."},
@@ -626,8 +626,8 @@ const CHAPTERS := [
 					{"who": "anons", "text": "Efsaneler Listesi'nin yeni birincisi: Arda Aksoy!"},
 					{"who": "levent", "text": "Bu kupa üç yıldır kutuda. Abine ver, gecikmiş emanet."},
 					{"who": "rifat", "text": "Kurula her şeyi anlattım. Dükkâna bir yıl yarış arabası yasağı. Hak ettim."},
-					{"who": "selim", "text": "Poyraz senin. Ben arka koltuğa razıyım."},
-					{"who": "arda", "text": "Poyraz'da arka koltuk yok abi. Sökeli çok oldu."},
+					{"who": "selim", "text": "Nyro senin. Ben arka koltuğa razıyım."},
+					{"who": "arda", "text": "Nyro'da arka koltuk yok abi. Sökeli çok oldu."},
 				],
 				"after_lose": [
 					{"who": "levent", "text": "Abinin yavaşladığı yere kadar geldin. Gerisi sende."},

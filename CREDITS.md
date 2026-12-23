@@ -2,11 +2,13 @@
 
 - **Godot Engine**: MIT lisansı. Oyun motoru olarak kullanılmaktadır. https://godotengine.org
 - **Saira Condensed** yazı tipi: SIL Open Font License 1.1 (OFL-1.1). Telif: The Saira Project Authors. Paket: `@fontsource/saira-condensed`.
-- Diğer tüm modeller, dokular ve müzikler ile aşağıdaki listede yer almayan sesler bu proje için hazırlanmıştır.
+- Diğer tüm modeller ve dokular ile aşağıdaki listede yer almayan arayüz sesleri bu proje için hazırlanmıştır.
 
 ## Ses
 
-Motor, egzoz patlaması ve lastik sesleri gerçek kayıtlardan üretilmiştir. Aşağıdaki kayıtların tümü **CC0 1.0** (kamu malı) lisanslıdır: https://creativecommons.org/publicdomain/zero/1.0/ (her kaynak sayfasında 23 Aralık 2026'da denetlendi). Atıf zorunlu değildir; kaynağı belli olsun diye yazılmıştır. Kayıtlar kesildi, döngü yapıldı, devri kaydırıldı, filtrelendi ve OGG'ye dönüştürüldü (`tools/make_audio.py`). İlk kesimler 350Chev, mellow-road ve horizon-open-roads projelerinden alınmıştır. Araç adları yalnızca neyin kaydedildiğini belirtir; hiçbir üreticiyle bağlantımız yoktur.
+Motorlar, efektler, ortam sesleri ve sirenler gerçek kayıtlardan; müzikler hazır yapım parçalardan üretilmiştir (`tools/make_audio.py`). Kayıtlar kesildi, döngü yapıldı, devri kaydırıldı, filtrelendi, katmanlandı ve OGG'ye dönüştürüldü. **CC0 1.0** (kamu malı, https://creativecommons.org/publicdomain/zero/1.0/) için atıf zorunlu değildir; kaynağı belli olsun diye yazılmıştır. **CC BY** satırlarında atıf zorunludur. Lisanslar, dosyaların alındığı açık GitHub depolarındaki (350Chev, mellow-road, horizon-open-roads, BILIBILI-THEFT-AUTO, sendit, ten-tides-game, ultiRace, tactical-racer) kaynak tablolarından 23 Aralık 2026'da denetlendi; özgün sayfalar bu derleme makinesinden açılamadı. Araç adları yalnızca neyin kaydedildiğini belirtir; hiçbir üreticiyle bağlantımız yoktur.
+
+### Motorlar
 
 | Kullanım | Kayıt | Yazar | Kaynak | Lisans |
 |---|---|---|---|---|
@@ -25,7 +27,53 @@ Motor, egzoz patlaması ve lastik sesleri gerçek kayıtlardan üretilmiştir. A
 | Motor f4 | DynoJet Scion FR-S | dezoris | https://freesound.org/people/dezoris/sounds/183654/ | CC0 1.0 |
 | Motor f1v6 | 6-cyl V6 Formula race car, hillclimb | Ears68 | https://freesound.org/people/Ears68/sounds/185152/ | CC0 1.0 |
 | Motor f1v8 | F-1 race car idle and race start demo | Ears68 | https://freesound.org/people/Ears68/sounds/181187/ | CC0 1.0 |
-| Egzoz patlamaları | S41-25 Car backfires; reverberant | craigsmith | https://freesound.org/people/craigsmith/sounds/675723/ | CC0 1.0 |
-| Lastik çığlığı | Chrysler LHS tire squeal 04 | audible-edge | https://freesound.org/people/audible-edge/sounds/71739/ | CC0 1.0 |
+| Motor v8m (yüksek devir) | DR015 dyno run-up, supercharged V8 | Ears68 | https://freesound.org/s/177184/ | CC0 1.0 |
 
-Diğer bütün efektler, ortam sesleri, sirenler ve müzikler bu proje için sentezlenmiştir.
+### Efektler ve ortam
+
+| Kullanım | Kayıt | Yazar | Kaynak | Lisans |
+|---|---|---|---|---|
+| Egzoz patlamaları | S41-25 Car backfires; reverberant | craigsmith | https://freesound.org/s/675723/ | CC0 1.0 |
+| Gaz kesme patlamaları, nitro başlangıcı | Car anti-lag (raw) | modusmogulus | https://freesound.org/s/797835/ | CC0 1.0 |
+| Turbo boşaltma (blow-off) | Peugeot 406 Turbo, HKS blow-off valve | nick7100 | https://commons.wikimedia.org/wiki/File:Peugeot_406_Turbo_(turbocharged,_HKS_blow-off_valve)_-_engine_and_exhaust_sound_(YouTube_kx0Tvu4_K04).opus | CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/) |
+| Nitro (basınçlı gaz), çivi şeridi | Air (or steam) pressure release | brunoboselli | https://freesound.org/s/457294/ | CC0 1.0 |
+| Nitro (basınçlı gaz), çivi şeridi | Steam/hiss | wubitog | https://freesound.org/s/234782/ | CC0 1.0 |
+| Lastik çığlığı ve sürtünmesi | Chrysler LHS tire squeal 03 ve 04 | audible-edge | https://freesound.org/s/71738/ , https://freesound.org/s/71739/ | CC0 1.0 |
+| Vites | gear select | greatsoundstube | https://freesound.org/s/629324/ | CC0 1.0 |
+| Küçük çarpma, iniş, vuruş | MTLimpt Metal Impact Medium Bang Resonate | harrisonlace | https://freesound.org/s/798843/ | CC0 1.0 |
+| Çarpma (metal) | Clank Car Crash Collision; Fast Collision | qubodup | https://freesound.org/s/151624/ , https://freesound.org/s/332056/ | CC0 1.0 |
+| Büyük çarpma, kaza | Car Crash | squareal | https://freesound.org/s/237375/ | CC0 1.0 |
+| Büyük çarpma, kaza | Car Crash (with Glass) | magnuswaker | https://freesound.org/s/592388/ | CC0 1.0 |
+| Cam kırılması | window break with axe, glass shatter | kyles | https://freesound.org/s/452667/ | CC0 1.0 |
+| Kaza döküntüsü | metal garbage can banging falling crashing | TRP | https://freesound.org/s/717566/ | CC0 1.0 |
+| Darbe | 230104 metal pipe hit | mmmtoop | https://freesound.org/s/674034/ | CC0 1.0 |
+| İniş | Impact Sounds (impactSoft_heavy) | Kenney | https://kenney.nl/assets/impact-sounds | CC0 1.0 |
+| Metal sürtmesi, çivi şeridi | S023 Metal Rail Scrape Mono | Pól | https://freesound.org/s/385939/ | CC0 1.0 |
+| Korna | car horn | keweldog | https://freesound.org/s/182474/ | CC0 1.0 |
+| Polis sireni (wail) | MISC Police Siren Wailer Static 001 | conleec | https://freesound.org/s/159753/ | CC0 1.0 |
+| Polis sireni (yelp) | Whelen Yelp | Jefflix | https://freesound.org/s/157866/ | CC0 1.0 |
+| Helikopter | Helicopter Loop | qubodup | https://freesound.org/s/187678/ | CC0 1.0 |
+| Yol gürültüsü | Car interior 80 km/h | Joseph SARDIN | https://bigsoundbank.com/car-interior-80km-h-s0505.html | CC0 1.0 |
+| Rüzgâr | Wind Whoosh Loop | SketchMan3 | https://opengameart.org/content/wind-whoosh-loop | CC0 1.0 |
+| Kerb (çakıl) | Tires on Gravel Road 2 | Freesound kullanıcısı (kaynak depoda adı yazılmamış) | https://freesound.org/s/251662/ | CC0 1.0 |
+| Yağmur, ıslak yol | Rain on concrete | Joseph SARDIN | https://bigsoundbank.com/rain-on-concrete-s1289.html | CC0 1.0 |
+| Fırtına rüzgârı | Strong wind blowing in the plain in Anatolia (Turkey) | felix.blume | https://freesound.org/s/167684/ | CC0 1.0 |
+| Gök gürültüsü | Thunderclap | Fission9 | https://freesound.org/s/534023/ | CC0 1.0 |
+| Gök gürültüsü | Closeup Thunder Strike 01 | loganzsound | https://freesound.org/s/840628/ | CC0 1.0 |
+| Şehir | Traffic medium city dry road | nickpursehouse | https://freesound.org/s/110310/ | CC0 1.0 |
+| Deniz | Sea Waves | Joseph SARDIN | https://bigsoundbank.com/sea-waves-s0698.html | CC0 1.0 |
+
+### Müzik
+
+| Kullanım | Kayıt | Yazar | Kaynak | Lisans |
+|---|---|---|---|---|
+| Menü | NIGHTDRIV3R | R0B B3RY | https://opengameart.org/content/nightdriv3r | CC0 1.0 |
+| Yarış 1 | Hyper Ultra-Racing | cynicmusic | https://opengameart.org/content/hyper-ultra-racing | CC0 1.0 |
+| Yarış 2 | Darkness Road | MintoDog | https://opengameart.org/content/darkness-road | CC0 1.0 |
+| Yarış 3 | Black Diamond | Joth | https://opengameart.org/content/black-diamond | CC0 1.0 |
+| Yarış 4 | Midnight Drive | congusbongus | https://opengameart.org/content/midnight-drive | CC0 1.0 |
+| Kovalamaca | Darkness Road (Climax) | MintoDog | https://opengameart.org/content/darkness-road | CC0 1.0 |
+| Hikâye | Race of the Wasp | OwlishMedia | https://opengameart.org/content/race-of-the-wasp | CC0 1.0 |
+| Serbest sürüş | Drive | Zane Little Music | https://opengameart.org/content/drive-0 | CC0 1.0 |
+
+Yalnızca arayüz sesleri (tıklama, geri sayım, kazanma/kaybetme ve ödül ezgileri, nitro zamanlama sinyalleri, telsiz bipleri, kalkan ve şok efektleri) bu proje için sentezlenmiştir.

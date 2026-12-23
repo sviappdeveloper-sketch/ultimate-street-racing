@@ -10,10 +10,12 @@ void vertex() {
 
 void fragment() {
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	// tiny bevels would sparkle: fade the mirror where the normal turns within a pixel or two
+	float calm = 1.0 - 0.85 * smoothstep(0.25, 0.9, length(fwidth(n)));
 	vec3 v = normalize(wpos - CAMERA_POSITION_WORLD);
 	float ndv = clamp(-dot(v, n), 0.0, 1.0);
 	float f = 0.07 + 0.93 * pow(1.0 - ndv, 3.0);
-	vec3 refl = fake_env(reflect(v, n), wpos) * f * 0.55;
+	vec3 refl = fake_env(reflect(v, n), wpos) * f * 0.55 * calm;
 	float a = clamp(0.30 + f * 0.9, 0.0, 0.96);
 	ALBEDO = vec3(0.012, 0.016, 0.026);
 	ROUGHNESS = 0.08;

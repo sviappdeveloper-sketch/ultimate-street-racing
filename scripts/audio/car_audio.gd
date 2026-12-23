@@ -3,7 +3,7 @@ extends Node3D
 ## Engine and car noises for one car. Call setup() once, then sync() every frame
 ## (or every physics tick). The player's car is non-positional; rivals are 3D.
 ## The engines are loops cut from real recordings (tools/make_audio.py), cross-faded by revs
-## (equal power on a log scale, playback rate kept within 0.75..1.35) and by load.
+## (equal power on a log scale, playback rate kept within 0.8..1.26) and by load.
 ## For the player this node plays every car event sound by itself and tells Sfx when the car is in a
 ## tunnel or a city; rivals are heard for hits, landings, nitro, wrecks and sirens.
 ## Engine loops and exhaust noises are on the "Engine" bus, everything else on "Sfx".
@@ -12,17 +12,17 @@ const DIR := "res://assets/audio/"
 ## rpm = loop revs (same list as SETS in tools/make_audio.py), idle / red = what sim.rpm maps to,
 ## pops = how eagerly the exhaust bangs on lift-off.
 const ENGINES := {
-	"v10": {"rpm": [1602.0, 2400.0, 3735.0, 5500.0, 7600.0], "idle": 1400.0, "red": 8500.0, "pops": 0.7},
-	"v8f": {"rpm": [1087.0, 1657.0, 2600.0, 4342.0, 6000.0, 7800.0], "idle": 1050.0, "red": 8500.0, "pops": 0.6},
-	"v8m": {"rpm": [805.0, 1100.0, 1500.0, 2265.0, 3300.0, 4900.0], "idle": 820.0, "red": 6400.0, "pops": 0.9},
-	"i6t": {"rpm": [760.0, 1150.0, 1750.0, 2500.0, 3530.0, 4900.0, 6600.0], "idle": 800.0, "red": 7400.0, "pops": 0.6},
-	"i4": {"rpm": [1030.0, 1650.0, 2550.0, 3900.0, 6200.0], "idle": 950.0, "red": 7500.0, "pops": 0.35},
-	"f4": {"rpm": [722.0, 1100.0, 1700.0, 2600.0, 3800.0, 5475.0], "idle": 750.0, "red": 7200.0, "pops": 0.8},
-	"f1v6": {"rpm": [2700.0, 3768.0, 5715.0, 7037.0, 9400.0], "idle": 3000.0, "red": 11500.0, "pops": 0.8},
-	"f1v8": {"rpm": [3700.0, 5200.0, 7141.0, 8048.0, 10500.0], "idle": 3800.0, "red": 12500.0, "pops": 0.8},
+	"v10": {"rpm": [1500.0, 1950.0, 2600.0, 3500.0, 4650.0, 6150.0, 8100.0], "idle": 1400.0, "red": 8500.0, "pops": 0.7},
+	"v8f": {"rpm": [1087.0, 1450.0, 1950.0, 2600.0, 3450.0, 4550.0, 6050.0, 7900.0], "idle": 1050.0, "red": 8500.0, "pops": 0.6},
+	"v8m": {"rpm": [805.0, 1080.0, 1444.0, 1900.0, 2500.0, 3350.0, 4450.0, 5900.0], "idle": 820.0, "red": 6400.0, "pops": 0.9},
+	"i6t": {"rpm": [800.0, 1080.0, 1450.0, 1950.0, 2600.0, 3500.0, 4700.0, 6250.0], "idle": 800.0, "red": 7400.0, "pops": 0.6},
+	"i4": {"rpm": [1029.0, 1380.0, 1850.0, 2480.0, 3300.0, 4400.0, 5500.0, 6300.0], "idle": 950.0, "red": 7500.0, "pops": 0.35},
+	"f4": {"rpm": [750.0, 1000.0, 1340.0, 1800.0, 2400.0, 3200.0, 4250.0, 5800.0], "idle": 750.0, "red": 7200.0, "pops": 0.8},
+	"f1v6": {"rpm": [3000.0, 3950.0, 5200.0, 6900.0, 9300.0], "idle": 3000.0, "red": 11500.0, "pops": 0.8},
+	"f1v8": {"rpm": [3950.0, 5200.0, 6900.0, 9100.0, 11000.0], "idle": 3800.0, "red": 12500.0, "pops": 0.8},
 }
-const PITCH_MIN := 0.75
-const PITCH_MAX := 1.35
+const PITCH_MIN := 0.8
+const PITCH_MAX := 1.26
 const SILENT := 0.002
 const DOPPLER_C := 340.0
 const HEARING := 145.0          # metres; rivals farther away are silent
@@ -43,8 +43,6 @@ var _spec: Dictionary
 var _on: Array[Node] = []       # AudioStreamPlayer or AudioStreamPlayer3D
 var _off: Array[Node] = []
 var _layer_rpm: Array[float] = []
-var _intake: Node
-var _turbo: Node
 var _wind: Node
 var _road: Node
 var _wet: Node
@@ -110,9 +108,6 @@ func setup(player: bool, engine_set: String = "v10", is_police := false) -> void
 		_siren = _loop("siren_a")
 		_siren_on = true
 	if player:
-		_intake = _loop("intake", "Engine")
-		if engine == "i6t":
-			_turbo = _loop("turbo", "Engine")
 		_wind = _loop("wind")
 		_road = _loop("road")
 		_wet = _loop("wet")
@@ -216,8 +211,6 @@ func _clear() -> void:
 	_layer_rpm.clear()
 	_pops.clear()
 	_vol.clear()
-	_intake = null
-	_turbo = null
 	_siren = null
 	_shot = null
 	_cool.clear()
@@ -466,7 +459,7 @@ func _engine_mix(sim: CarSim, dt: float) -> void:
 		gain *= 0.45
 		rpm *= 0.975
 		load_now = 0.2
-	var pitch_mul := 1.0 + 0.004 * _wander.x
+	var pitch_mul := 1.0 + 0.006 * _wander.x
 	gain *= 1.0 + 0.07 * _wander.y
 	if not is_player:
 		pitch_mul *= _update_doppler(sim, dt)
@@ -488,13 +481,6 @@ func _engine_mix(sim: CarSim, dt: float) -> void:
 			_set_loop(_on[i], maxf(w * g_on, SILENT), pitch)
 			_set_loop(_off[i], maxf(w * g_off * 0.9, SILENT), pitch)
 	AudioServer.unlock()
-	if not is_player:
-		return
-	var rev := _rev_part()
-	_set_loop(_intake, load_now * load_now * (0.02 + 0.09 * rev) * gain, clampf(rpm / 4000.0, 0.45, 2.2))
-	if _turbo != null:
-		_glide(_turbo, load_now * smoothstep(0.25, 0.8, rev) * 0.17, 0.55 + rev * 0.75, dt, 0.35)
-
 func _update_doppler(sim: CarSim, dt: float) -> float:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:

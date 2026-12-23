@@ -4,24 +4,24 @@ extends Node
 signal settings_changed
 
 const SAVE := "user://save.cfg"
-const VERSION := "0.3.0"
+const VERSION := "0.4.0"
 
 ## body = assets/cars/<body>.glb. price 0 = owned from the start; boss = won from that chapter's boss instead of bought.
 ## engine = sound set of CarAudio (v10, v8f, v8m, i6t, i4, f1v6, f1v8).
 const CARS := [
-	{"id": "poyraz", "name": "Poyraz RS", "class": "C", "body": "poyraz", "engine": "i4", "price": 0, "top_kmh": 268.0, "accel": 12.6, "grip": 7.4, "handling": 1.06, "nitro": 0.95, "text": "Küçük, çevik, sokak çocuğu."},
-	{"id": "yagiz", "name": "Yağız 71", "class": "C", "body": "yagiz", "engine": "v8m", "price": 9000, "top_kmh": 280.0, "accel": 13.8, "grip": 6.6, "handling": 0.95, "nitro": 1.0, "text": "Kaba kuvvet, uzun kaput."},
-	{"id": "doruk", "name": "Doruk Evo", "class": "C", "body": "doruk", "engine": "f4", "price": 16000, "top_kmh": 276.0, "accel": 14.0, "grip": 8.4, "handling": 1.05, "nitro": 0.98, "text": "Ralli kökenli, yağmurda evinde."},
-	{"id": "kivilcim", "name": "Kıvılcım S", "class": "B", "body": "kivilcim", "engine": "i6t", "price": 28000, "top_kmh": 292.0, "accel": 14.4, "grip": 7.9, "handling": 1.05, "nitro": 1.05, "text": "Hafif gövde, sivri direksiyon."},
-	{"id": "karayel", "name": "Karayel V8", "class": "B", "body": "karayel", "engine": "v8f", "price": 42000, "top_kmh": 304.0, "accel": 14.6, "grip": 7.4, "handling": 0.99, "nitro": 1.08, "text": "Uzun yolun beyefendisi."},
-	{"id": "falkon", "name": "Falkon GT", "class": "B", "body": "falkon", "engine": "v10", "price": 60000, "top_kmh": 312.0, "accel": 15.0, "grip": 7.5, "handling": 1.0, "nitro": 1.0, "text": "Ortadan motorlu efsane."},
-	{"id": "golge", "name": "Gölge N", "class": "A", "body": "golge", "engine": "i6t", "price": 0, "boss": 2, "top_kmh": 318.0, "accel": 15.8, "grip": 7.8, "handling": 1.02, "nitro": 1.1, "text": "Gölge'den kazanıldı."},
-	{"id": "atmaca", "name": "Atmaca R", "class": "A", "body": "atmaca", "engine": "f1v6", "price": 120000, "top_kmh": 324.0, "accel": 16.2, "grip": 8.6, "handling": 1.08, "nitro": 1.05, "text": "Pist için doğdu, plaka sonradan takıldı."},
-	{"id": "yildirim", "name": "Yıldırım X", "class": "S", "body": "yildirim", "engine": "v10", "price": 210000, "top_kmh": 338.0, "accel": 17.2, "grip": 8.2, "handling": 1.03, "nitro": 1.2, "text": "Göz açıp kapayana kadar."},
-	{"id": "zirve", "name": "Zirve One", "class": "S", "body": "zirve", "engine": "f1v8", "price": 0, "boss": 5, "top_kmh": 350.0, "accel": 18.0, "grip": 8.8, "handling": 1.06, "nitro": 1.25, "text": "Efsane'nin arabası."},
+	{"id": "poyraz", "name": "Nyro RS", "class": "C", "body": "poyraz", "engine": "i4", "price": 0, "top_kmh": 268.0, "accel": 12.6, "grip": 7.4, "handling": 1.06, "nitro": 0.95, "text": "Küçük, çevik, sokak çocuğu."},
+	{"id": "yagiz", "name": "Bruiser 71", "class": "C", "body": "yagiz", "engine": "v8m", "price": 9000, "top_kmh": 280.0, "accel": 13.8, "grip": 6.6, "handling": 0.95, "nitro": 1.0, "text": "Yüksek gövde, kaba kuvvet."},
+	{"id": "doruk", "name": "Tundrik Evo", "class": "C", "body": "doruk", "engine": "f4", "price": 16000, "top_kmh": 276.0, "accel": 14.0, "grip": 8.4, "handling": 1.05, "nitro": 0.98, "text": "Ralli kökenli, her yolda evinde."},
+	{"id": "kivilcim", "name": "Sable S", "class": "B", "body": "kivilcim", "engine": "i6t", "price": 28000, "top_kmh": 292.0, "accel": 14.4, "grip": 7.9, "handling": 1.05, "nitro": 1.05, "text": "Kama gibi gövde, sivri direksiyon."},
+	{"id": "karayel", "name": "Baronet V8", "class": "B", "body": "karayel", "engine": "v8f", "price": 42000, "top_kmh": 304.0, "accel": 14.6, "grip": 7.4, "handling": 0.99, "nitro": 1.08, "text": "Uzun yolun beyefendisi."},
+	{"id": "falkon", "name": "Falkora GT", "class": "B", "body": "falkon", "engine": "v10", "price": 60000, "top_kmh": 312.0, "accel": 15.0, "grip": 7.5, "handling": 1.0, "nitro": 1.0, "text": "Ortadan motorlu efsane."},
+	{"id": "golge", "name": "Nocturne N", "class": "A", "body": "golge", "engine": "i6t", "price": 0, "boss": 2, "top_kmh": 318.0, "accel": 15.8, "grip": 7.8, "handling": 1.02, "nitro": 1.1, "text": "Gölge'den kazanıldı."},
+	{"id": "atmaca", "name": "Strix R", "class": "A", "body": "atmaca", "engine": "f1v6", "price": 120000, "top_kmh": 324.0, "accel": 16.2, "grip": 8.6, "handling": 1.08, "nitro": 1.05, "text": "Pist için doğdu, plaka sonradan takıldı."},
+	{"id": "yildirim", "name": "Voltaris X", "class": "S", "body": "yildirim", "engine": "v10", "price": 210000, "top_kmh": 338.0, "accel": 17.2, "grip": 8.2, "handling": 1.03, "nitro": 1.2, "text": "Göz açıp kapayana kadar."},
+	{"id": "zirve", "name": "Zenith One", "class": "S", "body": "zirve", "engine": "f1v8", "price": 0, "boss": 5, "top_kmh": 350.0, "accel": 18.0, "grip": 8.8, "handling": 1.06, "nitro": 1.25, "text": "Efsane'nin arabası."},
 ]
 ## The police car (chase series). Same physics, tougher body.
-const COP_CAR := {"id": "devriye", "name": "Devriye", "class": "P", "body": "devriye", "engine": "v8m", "top_kmh": 318.0, "accel": 16.0, "grip": 7.9, "handling": 1.03, "nitro": 1.05}
+const COP_CAR := {"id": "devriye", "name": "Interceptor", "class": "P", "body": "devriye", "engine": "v8m", "top_kmh": 318.0, "accel": 16.0, "grip": 7.9, "handling": 1.03, "nitro": 1.05}
 const UPGRADES := ["motor", "sanziman", "lastik", "nitro"]       # top speed, acceleration, grip and handling, nitro
 const UPGRADE_NAMES := {"motor": "Motor", "sanziman": "Şanzıman", "lastik": "Lastik", "nitro": "Nitro"}
 const UPGRADE_MAX := 5

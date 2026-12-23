@@ -68,6 +68,8 @@ void fragment() {
 		nv = normalize(NORMAL + (VIEW_MATRIX * vec4(j, 0.0)).xyz * dent * 0.6);
 	}
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(nv, 0.0)).xyz);
+	// tiny bevels would sparkle: fade the mirror where the normal turns within a pixel or two
+	float calm = 1.0 - 0.85 * smoothstep(0.25, 0.9, length(fwidth(n)));
 	vec3 v = normalize(wpos - CAMERA_POSITION_WORLD);
 	vec3 r = reflect(v, n);
 	float ndv = clamp(-dot(v, n), 0.0, 1.0);
@@ -89,9 +91,9 @@ void fragment() {
 	float mirrored_sky = smoothstep(-0.30, 0.22, r.y);
 	base *= mix(0.42, 1.0, mirrored_sky);
 	// a thin bright horizon line that runs along the flanks, strongest on dark paint
-	float line = exp(-pow((r.y - 0.10) / 0.035, 2.0));
+	float line = exp(-pow((r.y - 0.10) / 0.07, 2.0));
 	vec3 coat = e * (0.035 + 0.30 * pow(1.0 - ndv, 3.0)) * mix(0.55, 1.0, mirrored_sky)
-		+ vec3(0.75, 0.80, 1.0) * line * mix(0.14, 0.05, smoothstep(0.0, 0.6, lum));
+		+ vec3(0.75, 0.80, 1.0) * line * mix(0.08, 0.03, smoothstep(0.0, 0.6, lum));
 	float up = n.y * 0.5 + 0.5;
 	vec3 amb = mix(vec3(0.20, 0.15, 0.20), vec3(0.55, 0.60, 0.95), up);
 	// neutral mid paints (grey) need their own lift or they read as black in the dusk
@@ -101,5 +103,5 @@ void fragment() {
 	METALLIC = 0.0;
 	ROUGHNESS = 0.42;
 	SPECULAR = 0.2;
-	EMISSION = base * amb * 0.07 + col * e * 0.20 * mix(0.5, 1.0, mirrored_sky) + (e * f * 0.4 + coat) * gl;
+	EMISSION = base * amb * 0.07 + col * e * 0.20 * mix(0.5, 1.0, mirrored_sky) + (e * f * 0.4 + coat) * gl * calm;
 }

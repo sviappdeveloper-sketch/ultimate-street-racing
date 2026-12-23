@@ -38,7 +38,7 @@ func _read_frame_settings(g: Node) -> void:
 	_acc = 0.0
 	_frames = 0
 	if not auto_res:
-		_set_scale(pick(0.65, 0.8, 1.0))
+		_set_scale(pick(0.7, 0.9, 1.0))
 
 func _set_scale(s: float) -> void:
 	_scale = s
@@ -54,9 +54,9 @@ func target_fps() -> float:
 func apply(l: int) -> void:
 	level = clampi(l, 0, 2)
 	var vp := get_tree().root
-	_scale = pick(0.65, 0.8, 1.0)
+	_scale = pick(0.7, 0.9, 1.0)
 	vp.scaling_3d_scale = _scale
-	vp.msaa_3d = pick(Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X)
+	vp.msaa_3d = pick(Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X)
 	RenderingServer.directional_shadow_atlas_set_size(pick(1024, 1536, 2048), true)
 	RenderingServer.directional_soft_shadow_filter_set_quality(pick(
 		RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW))
@@ -72,13 +72,13 @@ func _process(dt: float) -> void:
 	var fps := _frames / _acc
 	_acc = 0.0
 	_frames = 0
-	var top: float = pick(0.65, 0.8, 1.0)
+	var top: float = pick(0.7, 0.9, 1.0)
 	var goal := target_fps()
 	var want := _scale
 	if fps < goal * 0.83:
-		want = maxf(0.5, _scale - (0.12 if fps < goal * 0.63 else 0.06))
-	elif fps > goal * 0.955:
-		want = minf(top, _scale + 0.02)
+		want = maxf(pick(0.55, 0.7, 0.8), _scale - (0.12 if fps < goal * 0.63 else 0.06))
+	elif fps > goal * 0.92:
+		want = minf(top, _scale + 0.03)
 	if absf(want - _scale) > 0.001:
 		_set_scale(want)
 

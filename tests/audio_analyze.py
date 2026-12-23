@@ -37,7 +37,7 @@ def db(x):
 def seams():
     """Jump and spectral click where a loop wraps, compared with the loop's own sample steps."""
     loops = [p for p in glob.glob(M.OUT + "/*.ogg") if os.path.basename(p).startswith(("eng_", "skid", "scrub", "road", "wet",
-             "kerb", "wind", "intake", "turbo", "nitro.", "scrape", "rain", "storm", "city", "sea", "siren", "heli", "music"))]
+             "kerb", "wind", "nitro.", "scrape", "rain", "storm", "city", "sea", "siren", "heli", "music"))]
     worst = []
     for p in loops:
         x = decode(p)
@@ -111,7 +111,7 @@ def held(x, log, hold):
     return x[int(log[i[0], 0] * SR) + int(0.5 * SR): int(log[i[-1], 0] * SR)], np.median(log[i[len(i) // 2:], 1])
 
 
-def engine_compare(old_dir):
+def engine_compare():
     print("\nIn-game engine (steady revs, full load) against the original recording at the same revs")
     print("set   loop rpm  orders-corr  tone/noise game|orig dB  mod-depth game|orig  third-octave diff dB")
     rows = []
@@ -126,12 +126,13 @@ def engine_compare(old_dir):
             level.append(db(np.sqrt(np.mean(held(x, log, h)[0] ** 2))))
         # a cross-fade midpoint that is much quieter or louder than its neighbours would be phasing
         bump = [level[h] - (level[h - 1] + level[h + 1]) / 2 for h in range(1, len(level) - 1, 2)]
-        for i, (rpm, key, _) in enumerate(spec):
-            _, cyl, base = M.RECS[key]
+        for i, take in enumerate(spec[1]):
+            rpm, key = take[0], take[1]
+            base = M.RECS[key][1]
             if abs(rpm / base - 1) > 0.03:
                 continue        # compare where the game plays the recording's own revs
             game, at = held(x, log, 2 * i)
-            src = M.load_rec(M.RECS[key][0] + key + ".mp3")[: len(game)]
+            src = M.load(M.RECS[key][0] + ".mp3")[: len(game)]
             game = game[: len(src)]
             og, hg = orders(game, at / 120.0, 0.03)
             oo, ho = orders(src, base / 120.0)
@@ -145,20 +146,6 @@ def engine_compare(old_dir):
     r = np.array(rows)
     print("median: orders correlation %.2f, tone/noise difference %+.1f dB, spectral shape difference %.1f dB"
           % tuple(np.nanmedian(r, 0)))
-    if old_dir and os.path.exists(old_dir + "/eng_on_2.wav"):
-        print("\nprevious synthetic engine (same measures, against the V10 recording):")
-        for f, rpm in (("eng_on_1", 2500), ("eng_on_2", 4500)):
-            y = decode(old_dir + "/" + f + ".wav")[: int(0.44 * SR)]
-            key = "v10a_idle" if rpm < 3000 else "v10a_rev"
-            _, _, base = M.RECS[key]
-            src = M.load_rec(M.CT + key + ".mp3")[: len(y)]
-            o1, h1 = orders(y, rpm / 120.0)
-            o2, h2 = orders(src, base / 120.0)
-            strong = o2 > -30
-            print("  %d rpm: orders corr %.2f, tone/noise %.1f | %.1f dB, mod depth %.2f | %.2f, shape diff %.1f dB"
-                  % (rpm, np.corrcoef(o1[strong], o2[strong])[0, 1], h1, h2, modulation(y)[1], modulation(src)[1],
-                     np.mean(np.abs(thirds(y) - thirds(src)))))
-
 
 def clicks_and_levels():
     print("\nrecorded game mix")
@@ -198,6 +185,6 @@ def pictures():
 
 if __name__ == "__main__":
     seams()
-    engine_compare(sys.argv[1] if len(sys.argv) > 1 else "")
+    engine_compare()
     clicks_and_levels()
     pictures()

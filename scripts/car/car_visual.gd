@@ -856,6 +856,7 @@ func _apply_materials(mi: MeshInstance3D) -> void:
 			"siren_red": mat = _siren_mats[0]
 			"siren_blue": mat = _siren_mats[1]
 			"glass": mat = _glass_mat()
+			"baked": mat = MeshBaker.material()      # already merged (stock wheels)
 			"light_brake": mat = _brake_mat
 			"light_front": mat = _front_mat
 			_: mat = _shared_mat(key)
@@ -938,7 +939,7 @@ static func _shared_mat(key: String) -> StandardMaterial3D:
 			m.metallic = 0.3
 			m.roughness = 0.3
 		"light_rear":
-			m = _make_emissive(Color(0.45, 0.005, 0.005), Color(1.0, 0.025, 0.015), 2.4)
+			m = _make_emissive(Color(0.30, 0.0, 0.004), Color(1.0, 0.0, 0.01), 0.75)
 		"livery":
 			m.albedo_color = Color(0.78, 0.80, 0.83)
 			m.metallic = 0.3
@@ -947,9 +948,12 @@ static func _shared_mat(key: String) -> StandardMaterial3D:
 			m.emission = Color(0.55, 0.58, 0.68)
 			m.emission_energy_multiplier = 0.10
 		"rim_dark":
-			m.albedo_color = Color(0.07, 0.075, 0.09)
-			m.metallic = 0.8
-			m.roughness = 0.32
+			m.albedo_color = Color(0.17, 0.18, 0.21)
+			m.metallic = 0.6
+			m.roughness = 0.30
+			m.emission_enabled = true
+			m.emission = Color(0.10, 0.11, 0.14)
+			m.emission_energy_multiplier = 0.10
 		"rim_gold":
 			m.albedo_color = Color(0.72, 0.50, 0.17)
 			m.metallic = 0.85

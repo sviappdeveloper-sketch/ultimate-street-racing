@@ -52,7 +52,7 @@ func _ready() -> void:
 	Sfx.ambience("rain")
 	Sfx.music("menu")
 
-## Every set loads, every name exists, and no rev ever needs a playback rate outside 0.75..1.35.
+## Every set loads, every name exists, and no rev ever needs a playback rate outside 0.8..1.26.
 func _static_checks() -> void:
 	for key in CarAudio.ENGINES:
 		var spec: Dictionary = CarAudio.ENGINES[key]
@@ -68,7 +68,7 @@ func _static_checks() -> void:
 				if w[i] > 0.01:
 					layers += 1
 					var rate := rpm / points[i]
-					check(rate >= 0.749 and rate <= 1.351, "%s rate %.2f at %.0f rpm" % [key, rate, rpm])
+					check(rate >= 0.799 and rate <= 1.261, "%s rate %.2f at %.0f rpm" % [key, rate, rpm])
 			check(absf(power - 1.0) < 0.001 and layers <= 2, "%s weights at %.0f rpm" % [key, rpm])
 			rpm += 25.0
 		var a := CarAudio.new()
@@ -80,7 +80,7 @@ func _static_checks() -> void:
 		a.free()
 	for car in Game.CARS:
 		check(CarAudio.ENGINES.has(car.engine), "no sound set " + car.engine)
-	for m in ["menu", "race", "race2", "chase", "story", "free"]:
+	for m in ["menu", "race", "race2", "race3", "race4", "chase", "story", "free"]:
 		check(ResourceLoader.exists("res://assets/audio/music_%s.ogg" % m), "music " + m)
 	for amb in ["rain", "wind", "storm", "city", "sea"]:
 		check(ResourceLoader.exists("res://assets/audio/%s.ogg" % amb), "ambience " + amb)

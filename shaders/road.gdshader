@@ -3,7 +3,7 @@ render_mode cull_back;
 #include "res://shaders/color.gdshaderinc"
 #include "res://shaders/lamps.gdshaderinc"
 
-uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float track_len = 3335.0;
 uniform float crosswalks[5];
@@ -186,7 +186,7 @@ void fragment() {
 	float fres = 0.08 + 0.92 * pow(1.0 - clamp(dot(v, up), 0.0, 1.0), 4.0);
 	float wet = mix(mix(0.28, 0.75, rain), 1.0, puddle) * (1.0 - 0.8 * dry);
 	vec3 emit = vec3(0.0);
-	if (v_flags.r > 0.01) {
+	if (v_flags.r * lamp_on > 0.01) {
 		float pool = lamp_pool(lat, s, hw) * v_flags.r * (1.0 + 0.35 * night) * lamp_on;
 		emit += (col * 3.6 + vec3(0.006)) * LAMP_COL * pool * (1.0 - paint * 0.65);
 		float t = 8.0 / ry;

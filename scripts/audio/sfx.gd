@@ -17,7 +17,9 @@ const AMBIENCE_GAIN := 0.6
 const POOL_SIZE := 10
 const UI_POOL_SIZE := 3
 const FADE_TIME := 1.2
-const MUSIC_GAIN := {"race": 0.55, "race2": 0.55, "chase": 0.55, "menu": 0.7, "story": 0.75, "free": 0.6}
+const MUSIC_GAIN := {"race": 0.65, "race2": 0.65, "chase": 0.75, "menu": 1.0, "story": 0.65, "free": 0.6}
+## Asking for "race" or "race2" takes the next of these tracks, so races do not sound alike.
+const RACE_TRACKS: Array[String] = ["race", "race2", "race3", "race4"]
 const DUCK_GAIN := 0.62
 
 var _streams := {}                      # name -> Array of variants
@@ -36,6 +38,7 @@ var _mix: Array[float] = [0.0, 0.0]     # crossfade position of each music playe
 var _base: Array[float] = [1.0, 1.0]
 var _active := -1
 var _current := ""
+var _rotation := randi()
 var _duck := 1.0
 var _ducking := false
 var _amb: AudioStreamPlayer
@@ -176,7 +179,11 @@ func music(name: String) -> void:
 	if name == "":
 		_active = -1
 		return
-	var stream: AudioStreamOggVorbis = load(DIR + "music_" + name + ".ogg")
+	var track := name
+	if name == "race" or name == "race2":
+		_rotation += 1
+		track = RACE_TRACKS[_rotation % RACE_TRACKS.size()]
+	var stream: AudioStreamOggVorbis = load(DIR + "music_" + track + ".ogg")
 	if stream == null:
 		push_warning("Sfx: unknown music '%s'" % name)
 		_current = ""
