@@ -4,7 +4,7 @@ extends Node
 signal settings_changed
 
 const SAVE := "user://save.cfg"
-const VERSION := "0.5.0"
+const VERSION := "0.6.0"
 
 ## body = assets/cars/<body>.glb. price 0 = owned from the start; boss = won from that chapter's boss instead of bought.
 ## engine = sound set of CarAudio (v10, v8f, v8m, i6t, i4, f1v6, f1v8).
@@ -22,9 +22,11 @@ const CARS := [
 ]
 ## The police car (chase series). Same physics, tougher body.
 const COP_CAR := {"id": "devriye", "name": "Interceptor", "class": "P", "body": "devriye", "engine": "v8m", "top_kmh": 318.0, "accel": 16.0, "grip": 7.9, "handling": 1.03, "nitro": 1.05}
-const UPGRADES := ["motor", "sanziman", "lastik", "nitro"]       # top speed, acceleration, grip and handling, nitro
-const UPGRADE_NAMES := {"motor": "Motor", "sanziman": "Şanzıman", "lastik": "Lastik", "nitro": "Nitro"}
-const UPGRADE_MAX := 5
+## top speed, acceleration, grip and handling, nitro, braking, cornering, boost, body strength
+const UPGRADES := ["motor", "sanziman", "lastik", "nitro", "fren", "suspansiyon", "turbo", "govde"]
+const UPGRADE_NAMES := {"motor": "Motor", "sanziman": "Şanzıman", "lastik": "Lastik", "nitro": "Nitro", "fren": "Fren", "suspansiyon": "Süspansiyon", "turbo": "Turbo", "govde": "Gövde"}
+const UPGRADE_MAX := 10
+const ADMIN_MONEY := 999999999   # the developer's test mode: money never runs out
 const RIVALS := [
 	{"name": "Kaan", "color": Color(0.85, 0.08, 0.06), "skill": 0.985},
 	{"name": "Baran", "color": Color(0.95, 0.62, 0.05), "skill": 0.955},
@@ -102,7 +104,21 @@ func set_race_opt(k: String, v: Variant) -> void:
 func record_key(track_id: String, o: Dictionary) -> String:
 	return "%s/%s/%d/%s" % [track_id, o.mode, o.laps, o.weather]
 
+func is_admin() -> bool:
+	return bool(seen.get("admin", false))
+
+## Seven taps on the version line in the settings turn the developer's test mode on or off.
+func set_admin(on: bool) -> void:
+	seen["admin"] = on
+	if on:
+		money = ADMIN_MONEY
+	elif money >= ADMIN_MONEY / 2:
+		money = 3000
+	save()
+
 func save() -> void:
+	if is_admin():
+		money = ADMIN_MONEY
 	if not save_enabled:
 		return
 	var c := ConfigFile.new()
@@ -151,11 +167,14 @@ func car_def(id: String) -> Dictionary:
 ## Final physics numbers of a car with its upgrades. up: {"motor": 0..5, ...}
 func car_stats(id: String, up: Dictionary = {}) -> Dictionary:
 	var d := car_def(id).duplicate()
-	d.top_kmh += 4.5 * int(up.get("motor", 0))
-	d.accel += 0.38 * int(up.get("sanziman", 0))
-	d.grip += 0.16 * int(up.get("lastik", 0))
-	d.handling += 0.012 * int(up.get("lastik", 0))
-	d.nitro += 0.05 * int(up.get("nitro", 0))
+	var lv := func(k: String) -> int: return clampi(int(up.get(k, 0)), 0, UPGRADE_MAX)
+	d.top_kmh += 2.7 * lv.call("motor") + 1.2 * lv.call("turbo")
+	d.accel += 0.23 * lv.call("sanziman") + 0.15 * lv.call("turbo")
+	d.grip += 0.10 * lv.call("lastik") + 0.04 * lv.call("suspansiyon")
+	d.handling += 0.007 * lv.call("lastik") + 0.006 * lv.call("suspansiyon")
+	d.nitro += 0.03 * lv.call("nitro")
+	d["brake"] = 1.0 + 0.06 * lv.call("fren")
+	d["armor"] = 0.04 * lv.call("govde")
 	return d
 
 func my_stats() -> Dictionary:
@@ -170,7 +189,7 @@ func upgrade_price(id: String, kind: String) -> int:
 	if lv >= UPGRADE_MAX:
 		return -1
 	var base := {"C": 900, "B": 2200, "A": 5000, "S": 9000, "P": 0}[car_def(id).class] as int
-	return base * (lv + 1)
+	return int(base * 0.5 * (lv + 1))
 
 func buy_upgrade(id: String, kind: String) -> bool:
 	var p := upgrade_price(id, kind)

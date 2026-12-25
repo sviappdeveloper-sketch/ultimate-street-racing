@@ -14,6 +14,7 @@ var overlay: CanvasLayer
 var fade: ColorRect
 var _load_label: Label
 var _logo: TextureRect
+var _intro_bits: Array[Node] = []
 var _garage := false
 var _angle := 0.6
 var _spot: Transform3D
@@ -38,9 +39,9 @@ func _ready() -> void:
 	fade.theme = UiTheme.theme()
 	overlay.add_child(fade)
 	var logo := TextureRect.new()
-	logo.texture = load("res://assets/ui/splash.png")
+	logo.texture = load("res://assets/ui/intro_art.png")
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	logo.set_anchors_preset(Control.PRESET_FULL_RECT)
 	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fade.add_child(logo)
@@ -63,18 +64,59 @@ func _ready() -> void:
 		overlay.add_child(_fps)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	l.visible = false
+	await _intro()
+	l.visible = true
 	_load_label = l
 	l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	l.offset_bottom = -40
 	_load_track("bogaz")
 	l.visible = false
 	_logo.visible = false
+	for c in _intro_bits:
+		c.queue_free()
+	_intro_bits.clear()
 	net = NetClient.new()
 	add_child(net)
 	net.race_starting.connect(_start_net_race)
 	net.state_changed.connect(_on_net_state)
 	net.failed.connect(_on_net_failed)
 	open_menu()
+
+## Opening: the start picture (the same as the boot splash) comes alive. Speed streaks run across,
+## the name slides in and lights up, the city slowly comes closer. About 1.7 seconds.
+func _intro() -> void:
+	var vs := get_viewport().get_visible_rect().size
+	var k := minf(vs.x / 1560.0, vs.y / 720.0)
+	var o := (vs - Vector2(1560, 720) * k) * 0.5
+	_logo.pivot_offset = vs * 0.5
+	create_tween().tween_property(_logo, "scale", Vector2(1.05, 1.05), 2.4).set_trans(Tween.TRANS_SINE)
+	for i in 6:
+		var bar := ColorRect.new()
+		bar.color = Color(UiTheme.ACCENT, 0.85) if i % 2 == 0 else Color(1, 1, 1, 0.55)
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.size = Vector2((260 + i * 40) * k, (6 if i % 2 == 0 else 3) * k)
+		bar.position = o + Vector2(-300 - i * 30, 236 + i * 34) * k
+		fade.add_child(bar)
+		_intro_bits.append(bar)
+		var t := create_tween()
+		t.tween_interval(i * 0.05)
+		t.tween_property(bar, "position:x", o.x + 1100 * k, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		t.tween_property(bar, "modulate:a", 0.0, 0.1)
+	var mark := UiWidgets.Wordmark.new()
+	mark.theme = UiTheme.theme()
+	mark.scale = Vector2(k, k) * 1.05
+	mark.position = o + Vector2(-500, 270) * k
+	mark.modulate.a = 0.0
+	fade.add_child(mark)
+	_intro_bits.append(mark)
+	var t2 := create_tween()
+	t2.tween_interval(0.25)
+	t2.tween_property(mark, "position:x", o.x + 72 * k, 0.55).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	t2.parallel().tween_property(mark, "modulate:a", 1.0, 0.3)
+	t2.tween_property(mark, "modulate", Color(1.8, 1.8, 1.8, 1.0), 0.08)
+	t2.tween_property(mark, "modulate", Color.WHITE, 0.35)
+	await get_tree().create_timer(1.7).timeout
 
 const TIPS := [
 	"Nitroya ikinci kez tam zamanında basarsan TAM NİTRO olur.",
@@ -172,12 +214,16 @@ func _process(dt: float) -> void:
 		_fps_t = 0.5
 		_fps.text = "%d FPS  ·  çözünürlük %%%d" % [Engine.get_frames_per_second(), int(get_tree().root.scaling_3d_scale * 100.0)]
 	if is_instance_valid(show_cam):
-		_angle += dt * 0.10
+		var touched := _garage and Time.get_ticks_msec() - GarageScreen.spin_ms < 4000
+		if not touched:
+			_angle += dt * 0.10
 		var base := atan2(-_spot.basis.z.x, -_spot.basis.z.z)
-		var a := base + 0.75 + sin(_angle) * 0.45
-		show_cam.orbit(_spot.origin, a, 6.4 if _garage else 7.0, 1.2, 42.0)
-		show_cam.h_offset = lerpf(show_cam.h_offset, -1.35 if _garage else -0.75, 1.0)
-		show_cam.v_offset = -0.35 if _garage else -0.55
+		var a := base + 0.75 + sin(_angle) * 0.45 + (GarageScreen.spin.x if _garage else 0.0)
+		var hgt := 1.2 + (GarageScreen.spin.y if _garage else 0.0)
+		show_cam.orbit(_spot.origin, a, 7.4 if _garage else 7.0, hgt, 42.0)
+		# in the garage the car sits in the free right half of the screen, clear of the panel
+		show_cam.h_offset = -3.0 if _garage else -0.75
+		show_cam.v_offset = -0.8 if _garage else -0.55
 
 func start_race(o: Dictionary = {}) -> void:
 	if _busy:

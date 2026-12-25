@@ -9,9 +9,13 @@ const PANEL_W := 660.0
 const RIMS := ["Beş Kol", "Çok Kol", "Türbin", "Örgü", "Düz"]
 const STRIPES := ["Yok", "Çift", "Tek", "Yan", "Ok", "Dama"]
 const WINGS := ["Yok", "Kısa", "Büyük"]
-const WHAT := {"motor": "Son hız", "sanziman": "Hızlanma", "lastik": "Yol tutuşu", "nitro": "Nitro gücü"}
+const WHAT := {"motor": "Son hız", "sanziman": "Hızlanma", "lastik": "Yol tutuşu", "nitro": "Nitro gücü",
+	"fren": "Fren mesafesi", "suspansiyon": "Viraj ve denge", "turbo": "Hızlanma ve son hız", "govde": "Çarpışma dayanıklılığı"}
 
 static var tab := 0
+## Finger turning of the showroom car: x = turn around it, y = look from higher or lower. Read by main.gd.
+static var spin := Vector2.ZERO
+static var spin_ms := -100000
 
 var car := ""                # the car being looked at (not always the one driven)
 var confirm := ""            # car id waiting for the second tap of a purchase
@@ -81,10 +85,54 @@ func build() -> void:
 	action.add_theme_font_size_override("font_size", 50)
 	_side.add_child(action)
 	UiTheme.place(action, Vector2.ZERO, Vector2(20, 230), Vector2(520, 104))
+	# the free part of the screen turns the car with a finger; arrows step through the cars
+	var pad := Control.new()
+	pad.mouse_filter = Control.MOUSE_FILTER_STOP
+	stage.add_child(pad)
+	pad.anchor_right = 1.0
+	pad.anchor_bottom = 1.0
+	pad.offset_left = PANEL_W + 30
+	pad.offset_top = 90
+	pad.offset_bottom = -20
+	pad.gui_input.connect(_on_pad)
+	for k in [-1, 1]:
+		var a := UiTheme.button("<" if k < 0 else ">", step_car.bind(k), "", Vector2(100, 120))
+		a.add_theme_font_size_override("font_size", 64)
+		stage.add_child(a)
+		UiTheme.place(a, Vector2(0.0 if k < 0 else 1.0, 0.5), Vector2(PANEL_W + 50 if k < 0 else -110, -220), Vector2(100, 120))
 	toast = UiWidgets.Toast.new()
 	stage.add_child(toast)
 	UiTheme.place(toast, Vector2(1, 0), Vector2(-760, 110), Vector2(700, 76))
 	show_tab(tab)
+
+func _on_pad(e: InputEvent) -> void:
+	var rel := Vector2.ZERO
+	if e is InputEventScreenDrag:
+		rel = (e as InputEventScreenDrag).relative
+	elif e is InputEventMouseMotion and (e as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT:
+		rel = (e as InputEventMouseMotion).relative
+	if rel == Vector2.ZERO:
+		return
+	spin.x -= rel.x * 0.009
+	spin.y = clampf(spin.y + rel.y * 0.012, -0.9, 3.4)
+	spin_ms = Time.get_ticks_msec()
+
+## The arrows: on the cars tab every car, elsewhere the cars you own (and you drive the one shown).
+func step_car(k: int) -> void:
+	Sfx.play("click")
+	if tab == 0:
+		var ids: Array = Game.CARS.map(func(c: Dictionary) -> String: return str(c.id))
+		browse(ids[(ids.find(car) + k + ids.size()) % ids.size()])
+		if list:
+			list.set_scroll((ids.find(car) - 1) * 104.0)
+		return
+	var mine: Array = Game.CARS.map(func(c: Dictionary) -> String: return str(c.id)).filter(func(id: String) -> bool: return Game.owned.has(id))
+	if mine.size() < 2:
+		toast.pop("Başka araban yok, ARAÇLAR'dan satın al")
+		return
+	Game.select_car(mine[(mine.find(Game.car_id) + k + mine.size()) % mine.size()])
+	show_tab(tab)
+	toast.pop(str(Game.car_def(Game.car_id).name))
 
 func _list() -> UiWidgets.DragList:
 	var l := UiWidgets.DragList.new()
@@ -196,6 +244,28 @@ static func stat_values(st: Dictionary) -> Array:
 		["YOL TUTUŞU", (st.grip - 4.0) / 6.0, "%d" % roundi((st.grip - 4.0) / 6.0 * 100.0)],
 		["NİTRO", (st.nitro - 0.5) / 1.1, "%d" % roundi((st.nitro - 0.5) / 1.1 * 100.0)]]
 
+## [fraction 0..1, shown number] of the stat an upgrade raises.
+static func upgrade_value(kind: String, st: Dictionary) -> Array:
+	match kind:
+		"motor":
+			return [(st.top_kmh - 220.0) / 160.0, "%d" % int(st.top_kmh)]
+		"sanziman":
+			return [(st.accel - 8.0) / 12.0, "%d" % roundi((st.accel - 8.0) / 12.0 * 100.0)]
+		"lastik":
+			return [(st.grip - 4.0) / 6.0, "%d" % roundi((st.grip - 4.0) / 6.0 * 100.0)]
+		"nitro":
+			return [(st.nitro - 0.5) / 1.1, "%d" % roundi((st.nitro - 0.5) / 1.1 * 100.0)]
+		"fren":
+			return [(float(st.brake) - 1.0) / 0.6, "%d%%" % roundi(float(st.brake) * 100.0)]
+		"suspansiyon":
+			return [(st.handling - 0.9) / 0.35, "%d" % roundi((st.handling - 0.9) / 0.35 * 100.0)]
+		"turbo":
+			var p: float = (st.accel - 8.0) / 12.0 * 0.5 + (st.top_kmh - 220.0) / 160.0 * 0.5
+			return [p, "%d" % roundi(p * 100.0)]
+		"govde":
+			return [float(st.armor) / 0.4, "%%%d" % roundi(float(st.armor) * 100.0)]
+	return [0.0, ""]
+
 func _paint_side() -> void:
 	var d := Game.car_def(car)
 	var c := _side
@@ -296,19 +366,18 @@ func _paint_upgrade(row: Control, kind: String) -> void:
 	UiTheme.text(row, Vector2(32 + nw, 40), "%d/%d" % [lv, Game.UPGRADE_MAX], 28, UiTheme.ACCENT, cap)
 	UiTheme.text(row, Vector2(16, 70), WHAT[kind], 23, UiTheme.MUTED, cap)
 	# now against the next level
-	var i := Game.UPGRADES.find(kind)
-	var now: Array = stat_values(Game.car_stats(car, up))[i]
+	var now: Array = upgrade_value(kind, Game.car_stats(car, up))
 	var more := up.duplicate()
 	more[kind] = mini(lv + 1, Game.UPGRADE_MAX)
-	var then: Array = stat_values(Game.car_stats(car, more))[i]
+	var then: Array = upgrade_value(kind, Game.car_stats(car, more))
 	var bar := Rect2(16, 86, 270, 18)
 	row.draw_rect(bar, Color(1, 1, 1, 0.14))
-	row.draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(then[1], 0.0, 1.0), bar.size.y)), UiTheme.GOOD)
-	row.draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(now[1], 0.0, 1.0), bar.size.y)), UiTheme.ACCENT)
+	row.draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(then[0], 0.0, 1.0), bar.size.y)), UiTheme.GOOD)
+	row.draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(now[0], 0.0, 1.0), bar.size.y)), UiTheme.ACCENT)
 	var nf := UiTheme.font(true, true, true)
-	var x := 304.0 + UiTheme.text(row, Vector2(304, 104), now[2], 30, UiTheme.TEXT, nf)
+	var x := 304.0 + UiTheme.text(row, Vector2(304, 104), now[1], 30, UiTheme.TEXT, nf)
 	if lv < Game.UPGRADE_MAX:
-		UiTheme.text(row, Vector2(x + 8, 104), "› %s" % then[2], 30, UiTheme.GOOD, nf)
+		UiTheme.text(row, Vector2(x + 8, 104), "› %s" % then[1], 30, UiTheme.GOOD, nf)
 
 # ---------------------------------------------------------------- look
 

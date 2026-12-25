@@ -173,7 +173,7 @@ func build() -> void:
 	if free:
 		_build_car_choice()
 	form = Form.new(false, 862.0, free)
-	add(form, Rect2(536, 110 if not free else 220, 862, 560))
+	add(form, Rect2(536, 110 if not free else 428, 862, 560))
 	form.set_values(opts)
 	form.changed.connect(func(k: String, v: Variant) -> void:
 		opts[k] = v
@@ -208,23 +208,54 @@ func _build_car_choice() -> void:
 	var cars := free_cars()
 	if not opts.car in cars:
 		opts.car = Game.car_id
-	var shown := painted(Rect2(640, 100, 654, 104), func(c: Control) -> void:
+	var cap := UiTheme.label("ARABA SEÇ  ·  hepsi serbest", 26, UiTheme.MUTED, false, true)
+	add(cap, Rect2(536, 92, 600, 34))
+	var pic := TextureRect.new()
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var shown := painted(Rect2(640, 128, 654, 230), func(c: Control) -> void:
 		var d := Game.car_def(str(opts.car))
-		UiTheme.slab(c, Rect2(0, 0, c.size.x, c.size.y), UiTheme.PANEL, 0.1, UiTheme.LINE)
-		UiTheme.text(c, Vector2(c.size.x * 0.5, 50), UiTheme.upper(str(d.name)), 42, UiTheme.TEXT, UiTheme.font(true, true), 1)
-		UiTheme.text(c, Vector2(c.size.x * 0.5, 88), "SINIF %s  ·  GÜÇ %d" % [d.class, Game.power(Game.car_stats(str(opts.car),
-			Game.owned.get(opts.car, {}).get("up", {})))], 26, UiTheme.MUTED, UiTheme.font(false, true), 1))
+		UiTheme.slab(c, Rect2(0, 0, c.size.x, c.size.y), UiTheme.PANEL, 0.06, UiTheme.LINE)
+		UiTheme.text(c, Vector2(c.size.x * 0.5, 208), "%s  ·  SINIF %s  ·  GÜÇ %d" % [UiTheme.upper(str(d.name)), d.class,
+			Game.power(Game.car_stats(str(opts.car), Game.owned.get(opts.car, {}).get("up", {})))], 30, UiTheme.TEXT, UiTheme.font(true, true), 1))
+	shown.add_child(pic)
+	UiTheme.place(pic, Vector2.ZERO, Vector2(120, 4), Vector2(414, 172))
+	var thumbs := {}
+	var pick := func(id: String) -> void:
+		opts.car = id
+		Game.seen["free_car"] = id
+		Game.save()
+		pic.texture = load("res://assets/ui/cars/%s.png" % id)
+		shown.queue_redraw()
+		for k in thumbs:
+			thumbs[k].queue_redraw()
 	var step := func(k: int) -> void:
 		Sfx.play("click")
-		var i := (cars.find(opts.car) + k + cars.size()) % cars.size()
-		opts.car = cars[i]
-		Game.seen["free_car"] = opts.car
-		Game.save()
-		shown.queue_redraw()
-	button("<", step.bind(-1), "", Rect2(536, 100, 96, 104), 48)
-	button(">", step.bind(1), "", Rect2(1302, 100, 96, 104), 48)
-	var cap := UiTheme.label("ARABA (hepsi serbest)", 26, UiTheme.MUTED, false, true)
-	add(cap, Rect2(536, 62, 500, 34))
+		pick.call(cars[(cars.find(opts.car) + k + cars.size()) % cars.size()])
+	button("<", step.bind(-1), "", Rect2(536, 128, 96, 230), 56)
+	button(">", step.bind(1), "", Rect2(1302, 128, 96, 230), 56)
+	# every car as a small picture: one tap picks it
+	var x := 536.0
+	for id: String in cars:
+		var t := Button.new()
+		t.focus_mode = Control.FOCUS_NONE
+		for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+			t.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		var tex: Texture2D = load("res://assets/ui/cars/%s.png" % id)
+		t.draw.connect(func() -> void:
+			var on: bool = opts.car == id
+			t.draw_rect(Rect2(Vector2.ZERO, t.size), Color(0.12, 0.15, 0.26) if on else Color(1, 1, 1, 0.05))
+			t.draw_texture_rect(tex, Rect2(2, 4, t.size.x - 4, t.size.y - 8), false)
+			if on:
+				t.draw_rect(Rect2(Vector2.ZERO, t.size).grow(-1), UiTheme.ACCENT, false, 3.0))
+		t.pressed.connect(func() -> void:
+			Sfx.play("click")
+			pick.call(id))
+		add(t, Rect2(x, 368, 74, 46))
+		thumbs[id] = t
+		x += 78.5
+	pick.call(str(opts.car))
 
 func open_picker() -> void:
 	if picker:

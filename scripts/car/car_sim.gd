@@ -56,6 +56,8 @@ var shield_t := 0.0
 var tire_t := 0.0           # punctured by a spike strip
 var hp := 1.0
 var is_cop := false
+var brake_mul := 1.0          # brake upgrade
+var armor := 0.0             # body upgrade: share of chase damage it shrugs off
 # style points
 var drift_score := 0.0      # banked
 var chain := 0.0            # current drift, lost when hitting a wall
@@ -106,6 +108,8 @@ func setup(stats: Dictionary, trk: TrackData) -> void:
 	grip = stats.grip
 	handling = stats.handling
 	nitro_eff = stats.nitro
+	brake_mul = float(stats.get("brake", 1.0))
+	armor = clampf(float(stats.get("armor", 0.0)), 0.0, 0.6)
 
 func place(at_s: float, lat: float) -> void:
 	var f := track.frame(at_s, lat)
@@ -261,7 +265,7 @@ func step(inp: CarInput, dt: float) -> void:
 			vf = move_toward(vf, 0.0, (3.0 + absf(vf) * 0.06) * dt)
 		if brake > 0.0:
 			if vf > 1.0:
-				vf -= brake * (13.0 if drifting else 34.0) * dt
+				vf -= brake * (13.0 if drifting else 34.0 * brake_mul) * dt
 			elif throttle < 0.1 and vf > -14.0:
 				vf -= brake * 10.0 * dt
 

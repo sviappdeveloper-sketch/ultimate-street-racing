@@ -257,7 +257,7 @@ func _world(dt: float) -> void:
 						c.ev_spiked = true
 						c.nitro_level = 0
 						if chase():
-							c.hp = maxf(0.0, c.hp - 0.12)
+							c.hp = maxf(0.0, c.hp - 0.12 * (1.0 - c.armor))
 					strips.erase(st)
 					break
 	while not strips.is_empty() and time - strips[0][3] > STRIP_LIFE:
@@ -280,7 +280,7 @@ func _crash(c: CarSim, rel: float, dmg: float) -> void:
 	c.ev_hit = maxf(c.ev_hit, rel * 0.6)
 	c.chain = 0.0
 	if chase():
-		c.hp = maxf(0.0, c.hp - dmg * clampf(rel / 40.0, 0.3, 1.4))
+		c.hp = maxf(0.0, c.hp - dmg * clampf(rel / 40.0, 0.3, 1.4) * (1.0 - c.armor))
 	if c.shield_t > 0.0 or c.nitro_level >= 2:
 		c.vel *= 0.93
 	elif rel > 46.0:
@@ -495,7 +495,7 @@ func ram(a: CarSim, b: CarSim, rel: float) -> void:
 	var run := b if a.is_cop else a
 	var d := clampf(rel * 0.013, 0.03, 0.22)
 	if run.shield_t <= 0.0:
-		run.hp = maxf(0.0, run.hp - d * (1.5 if cop.nitro_level > 0 else 1.0) * (0.32 * [1.0, 0.56, 0.38, 0.2, 0.14][heat - 1] if mode == "kacak" else 0.9 + 0.14 * (cars.size() - 2)))
+		run.hp = maxf(0.0, run.hp - (1.0 - run.armor) * d * (1.5 if cop.nitro_level > 0 else 1.0) * (0.32 * [1.0, 0.56, 0.38, 0.2, 0.14][heat - 1] if mode == "kacak" else 0.9 + 0.14 * (cars.size() - 2)))
 	if cop.shield_t <= 0.0:
 		cop.hp = maxf(0.0, cop.hp - d * (1.6 if run.nitro_level >= 2 else 0.6) * (1.0 if mode == "kacak" else 0.35))
 		if mode == "kacak" and cop.hp <= 0.0:

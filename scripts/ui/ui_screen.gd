@@ -81,7 +81,7 @@ static func paint_wallet(c: Control) -> void:
 	c.draw_rect(Rect2(w - 82, c.size.y - 7, 68, 4), Color(1, 1, 1, 0.16))
 	c.draw_rect(Rect2(w - 82, c.size.y - 7, 68.0 * part, 4), UiTheme.ACCENT)
 	UiTheme.coin(c, Vector2(38, c.size.y * 0.5), 17.0)
-	UiTheme.text(c, Vector2(66, c.size.y * 0.5 + 14), UiTheme.num(Game.money), 40, UiTheme.TEXT, f)
+	UiTheme.text(c, Vector2(66, c.size.y * 0.5 + 14), "SINIRSIZ" if Game.is_admin() else UiTheme.num(Game.money), 40, UiTheme.TEXT, f)
 
 static func xp_at(level: int) -> int:
 	var k := (level - 1) * 400 + 300

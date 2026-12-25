@@ -57,6 +57,29 @@ func _ready() -> void:
 	sheet.add_child(reset)
 	UiTheme.place(reset, Vector2.ZERO, Vector2(44, 606), Vector2(360, 72))
 
+	# version line; seven taps switch the developer's test mode (unlimited money)
+	var ver := Button.new()
+	ver.flat = true
+	ver.focus_mode = Control.FOCUS_NONE
+	ver.add_theme_font_size_override("font_size", 26)
+	ver.add_theme_color_override("font_color", UiTheme.MUTED)
+	ver.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var label := func() -> String:
+		return "Sürüm %s%s" % [Game.VERSION, "  ·  YÖNETİCİ MODU" if Game.is_admin() else ""]
+	ver.text = label.call()
+	var taps := [0, 0]
+	ver.pressed.connect(func() -> void:
+		var now := Time.get_ticks_msec()
+		taps[0] = taps[0] + 1 if now - taps[1] < 1500 else 1
+		taps[1] = now
+		if taps[0] >= 7:
+			taps[0] = 0
+			Game.set_admin(not Game.is_admin())
+			Sfx.play("unlock")
+			ver.text = label.call())
+	sheet.add_child(ver)
+	UiTheme.place(ver, Vector2.ZERO, Vector2(860, 610), Vector2(500, 64))
+
 	show_tab(tab)
 	sheet.pivot_offset = Vector2(700, 348)
 	sheet.scale = Vector2(0.95, 0.95)
