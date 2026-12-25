@@ -2,7 +2,7 @@
 
 Bu depoyu açan herkes (Claude'un başka bir oturumu dahil) buradan devam edebilir.
 
-**Kullanıcı kuralları:** Türkçe yanıt. İşe başlamadan önce ne yapılacağını söyle, onay al. Tek APK gönder. Kartlı/ücretli servis yok. Marka, logo, gerçek araba kopyası yok. Kadın karakter yok, sürücüler kasklı. Depo herkese açık: anahtar ve APK depoya girmez.
+**Kullanıcı kuralları:** Türkçe yanıt. İşe başlamadan önce ne yapılacağını söyle, onay al. Tek APK gönder. Kartlı/ücretli servis yok. Marka, logo, gerçek araba kopyası yok. Kadın karakter yok, sürücüler kasklı. Depo herkese açık: anahtar depoya girmez, APK main dalına girmez (deneme APK'sı yalnızca `deneme-apk` dalında: https://github.com/sviappdeveloper-sketch/ultimate-street-racing/raw/deneme-apk/UltimateStreetRacing-deneme.apk).
 
 **Durum:** 22 pist, 10 araba + polis, Legend modu, kovalamaca, serbest, LAN ve internet odaları (Firebase Spark, `usr` projesi) çalışıyor.
 0.4.0: arabalar CC0 konsept modellerden yeniden yapıldı (`tools/car_import.py`), yabancı isimler, gerçek ses kayıtları ve CC0 müzik, dokunarak devam hatası, siyah jant hatası, gökyüzü yansıması yükü.
