@@ -1,4 +1,4 @@
-# Devir notu (25 Aralık 2026, sürüm 0.5.0)
+# Devir notu (25 Aralık 2026, sürüm 0.6.0)
 
 Bu depoyu açan herkes (Claude'un başka bir oturumu dahil) buradan devam edebilir.
 
@@ -8,6 +8,7 @@ Bu depoyu açan herkes (Claude'un başka bir oturumu dahil) buradan devam edebil
 0.4.0: arabalar CC0 konsept modellerden yeniden yapıldı (`tools/car_import.py`), yabancı isimler, gerçek ses kayıtları ve CC0 müzik, dokunarak devam hatası, siyah jant hatası, gökyüzü yansıması yükü.
 
 0.5.0: taçlı USR logosu (simge, açılış ekranı, ana menü; `assets/ui/`). Büyük İstanbul haritası (`scripts/core/track_istanbul.gd`, `tools/make_istanbul.py` ile üretilir): 10 km tek parça şehir yolu, 12 semt adı ekranda, başlangıç kapısı yok, sürüş rastgele bir yerden başlar. Kovalamacanın bütün geceleri ve serbest sürüş bu haritada. Kaçak modunda polis arabaları çarpılarak patlatılır (`scripts/race/explosion.gd`), aranma seviyesi takiple ve patlatmayla yükselir, seviyeye göre 2-6 polis gelir (`RaceCore._pursuit`). Serbest sürüşte 10 araba ve polis arabası sınırsız seçilir. Test: `tests/usr_chase_test.tscn`.
+0.6.0: garajda araba sağ yarıda tam görünür, sağ/sol okla araç değişir, parmakla 360 derece döner (`GarageScreen.spin`, `main.gd`). 8 geliştirme (fren, süspansiyon, turbo, gövde eklendi), 10 kademe; gövde kovalamaca hasarını azaltır (`CarSim.armor`), fren `brake_mul`. Serbest sürüşte araç resimleri (`assets/ui/cars/`, `tests/usr_thumbs.tscn` üretir). Hareketli açılış (`main._intro`, `assets/ui/intro_art.png`, `tools/make_intro.py`; simgeler `tools/make_logo.py`). Yönetici modu: Ayarlar'da sürüm yazısına 7 dokunuş, para sınırsız (`Game.is_admin`).
 Kavşaklı gerçek açık dünya yok: sürüş motoru tek hatlı yola dayanıyor.
 
 **Sıradaki:** QR ile oda daveti, 10 araba daha, profil fotoğrafı, arkadaş listesi, liderlik tablosu, iOS, mağaza yayını. Kullanıcının FPS/ses/zorluk geri bildirimi bekleniyor.
