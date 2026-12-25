@@ -28,6 +28,12 @@ var tags: Array = []
 var time := 0.0
 var place_name := "İstanbul"
 var district := ""
+var traffic: CityTraffic
+var heat := 0
+var bust := 0.0
+var escape := 0.0
+var chase_score := 0
+var _backup_toast := -100.0
 
 var _input := CarInput.new()
 var _prev := Transform3D.IDENTITY
@@ -93,6 +99,11 @@ func setup(o: Dictionary, prebuilt_map: CityMap = null) -> void:
 	UiTheme.place(minimap, Vector2(1, 0), Vector2(-RaceHud.PAD - 210, 14), Vector2(210, 210))
 	minimap.map = map
 	minimap.car = player
+	if bool(opts.get("traffic", true)):
+		traffic = CityTraffic.new()
+		add_child(traffic)
+		traffic.setup(map, player, self)
+		minimap.traffic = traffic
 	Sfx.ambience({"yagmur": "rain", "firtina": "storm", "kar": "wind"}.get(str(opts.weather), ""))
 	district = CityMap.district_of(player.pos.x, player.pos.z)
 	place_name = district
@@ -117,6 +128,13 @@ func _physics_process(_dt: float) -> void:
 	else:
 		hud.controls.read(_input)
 	player.step(_input, TICK)
+	if traffic:
+		traffic.step(TICK)
+		heat = traffic.heat
+		bust = traffic.bust
+		escape = traffic.escape
+		chase_score = traffic.chase_score
+		mode = "kacak" if heat > 0 else "serbest"
 	time += TICK
 	standings[0].progress = player.progress
 	_prev = _curr
@@ -137,6 +155,8 @@ func _process(dt: float) -> void:
 	visual.sync(player, _input, dt)
 	cam.view = int(Game.settings.camera)
 	cam.follow(xf, player, dt)
+	if traffic:
+		traffic.present(dt)
 	_district_t -= dt
 	if _district_t <= 0.0:
 		_district_t = 0.5
@@ -153,6 +173,39 @@ func _process(dt: float) -> void:
 			district = d
 			place_name = d
 			hud.toast(UiTheme.upper(d))
+
+## Called by the city traffic when the police chase changes.
+func on_chase(kind: String, text: String, at: Variant = null) -> void:
+	match kind:
+		"start":
+			hud.toast(text)
+			hud.shout("POLİS PEŞİNDE!")
+			Sfx.music("chase")
+		"points":
+			hud.shout("+%s PUAN" % text)
+		"boom":
+			var fx := Explosion.new()
+			add_child(fx)
+			fx.global_position = at
+			var d: float = (at as Vector3).distance_to(player.pos)
+			Sfx.play("hit_big", clampf(1.4 - d / 120.0, 0.35, 1.0), 0.62)
+			cam.add_shake(clampf(1.0 - d / 60.0, 0.15, 0.9))
+			Game.vibrate(120)
+			hud.toast("POLİS ARACI PATLADI!  +%s PUAN" % UiTheme.num(int(text)))
+		"heat":
+			hud.toast("ARANMA SEVİYESİ %s" % text)
+			Sfx.play("unlock")
+		"backup":
+			if time - _backup_toast > 12.0:
+				_backup_toast = time
+				hud.toast("TAKVİYE EKİP GELİYOR")
+		"caught":
+			hud.toast("YAKALANDIN!  PUANLAR GİTTİ")
+			Sfx.music("free")
+		"escaped":
+			hud.toast("KAÇTIN!  +%s PUAN" % UiTheme.num(int(text)))
+			Sfx.play("unlock")
+			Sfx.music("free")
 
 ## Pull the camera towards the car until it stands over a road, not inside a building.
 func _keep_camera_out(car_at: Vector3, p: Vector3) -> Vector3:
@@ -177,7 +230,7 @@ func end_free_ride() -> Dictionary:
 	if _emitted:
 		return {}
 	_emitted = true
-	var score := player.odo * 0.03 + player.drift_score * 0.02
+	var score := player.odo * 0.03 + player.drift_score * 0.02 + (traffic.banked * 0.3 if traffic else 0.0)
 	return Career.finish(opts, {"place": 1, "time": time, "score": score, "margin": 0.0, "verdict": "", "hp": 1.0, "left": 0.0, "escaped": false})
 
 ## Test driver: heads for the next junction, then takes a random road from there.

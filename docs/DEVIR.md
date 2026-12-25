@@ -1,4 +1,4 @@
-# Devir notu (25 Aralık 2026, sürüm 0.9.0)
+# Devir notu (25 Aralık 2026, sürüm 0.10.0)
 
 Bu depoyu açan herkes (Claude'un başka bir oturumu dahil) buradan devam edebilir.
 
@@ -22,7 +22,10 @@ Bu depoyu açan herkes (Claude'un başka bir oturumu dahil) buradan devam edebil
 Kasma için: CityWorld hücreleri 330 m, zemin 24x24 hücre parçalar, çizim mesafeleri kısa, bina gölgeleri kapalı, uzak bloklar 4 parça, ayrıntılı bina azaltıldı (çizim parçası ~425). Çıkmaz yollarda set ve girilmez tabelası, araba orada durur (`CityCar._dead_ends`).
 Kaçak modu puanı: `RaceCore.chase_score`; polise sert çarpma (0,7 sn arayla) hıza ve aranma seviyesine göre, patlatma 1000 x seviye. HUD'da panelde, sonuçta paraya katılır (`Career`).
 Test: `tests/city_race_test.tscn` (her rotada bot yarışı; `ROUTE=id` ile pencerede görüntü).
-- 3. aşama: polis ve trafik yol grafiğinde, çok oyunculu şehre.
+0.10.0: 3. aşama. Serbest sürüşte şehir canlı: `scripts/city/city_traffic.gd` (`CityTraffic`). 22 trafik arabası (CityCar fiziği, TrafficVisual görünümü) şeritte, kavşakta yavaşlayarak, önündekine mesafe bırakarak dolaşır; oyuncudan 290 m'den uzaklaşan yakınlara yeniden çıkar. 3 devriye polisi gezer. Kovalamaca: devriyeye çarpmak, devriyenin yanında sert kaza ya da yanından 137 km/s üstünde geçmek aranma başlatır; polisler oyuncuya yol boyu en kısa yoldan gelir (`_route_field`, ikili yığınlı Dijkstra), yakında doğrudan sürer. Seviye zamanla ve patlatmayla yükselir, seviyeye göre 2-6 polis (takviye 200-330 m uzakta doğar). Yakalanma: 10 m içinde polis ve yavaşken dolar, kovalamaca puanı gider. Kaçış: en yakın polis 150 m'den uzakken dolar, puan + 500 x seviye kasaya girer, serbest sürüş sonunda kasanın %30'u para. Çarpma puanı ve patlatma (1000 x seviye) kaçak moduyla aynı. HUD aranırken kaçak paneli ve yakalanma/kaçış çubuklarını gösterir (`CityRide.mode`), mini haritada trafik ve yanıp sönen polisler.
+Çok oyunculu: şehir rotaları oda pist seçiminde var (MapPicker), sunucu RaceCore'u rota pistiyle çalıştırır. `NET_TRACK=sehir_halic` ile `tests/net_test.tscn` yarışı geçer; kısa rotada "rövanş için lobide" kontrolü ayrılan oyuncu yarış bitmeden işlenmediği için düşer (test zamanlaması).
+Test: `tests/city_chase_test.tscn`.
+- Kalan: şehirde serbest dolaşmalı çok oyunculu (şimdilik yalnızca rota yarışları), kaçak modunun gecelerini de açık şehre taşımak.
 
 **Sıradaki:** QR ile oda daveti, 10 araba daha, profil fotoğrafı, arkadaş listesi, liderlik tablosu, iOS, mağaza yayını. Kullanıcının FPS/ses/zorluk geri bildirimi bekleniyor.
 

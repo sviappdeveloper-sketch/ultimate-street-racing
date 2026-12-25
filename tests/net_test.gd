@@ -30,7 +30,7 @@ func begin(n: NetClient, m: Dictionary) -> void:
 	var c := RaceCore.new()
 	var st := []
 	for g in m.grid: st.append(Game.CARS[0])
-	c.setup(srv.track("bogaz"), m.grid.size(), NetConfig.clean_opts(m.opts), st)
+	c.setup(srv.track(str(NetConfig.clean_opts(m.opts).get("track", "bogaz"))), m.grid.size(), NetConfig.clean_opts(m.opts), st)
 	var me := 0
 	for i in m.grid.size(): if int(m.grid[i].slot) == n.room.you: me = i
 	var p := NetPredictor.new(); p.setup(c, me, n)
@@ -53,7 +53,7 @@ func _ready() -> void:
 	srv = GameServer.new(); add_child(srv)
 	check(srv.listen(18080, false) == OK, "server listens")
 	var h := mk(delay, jit)
-	h._connect("ws://127.0.0.1:18080", {"t": "create", "name": "Ali", "paint": 0, "o": {"laps": 1, "fill": true}})
+	h._connect("ws://127.0.0.1:18080", {"t": "create", "name": "Ali", "paint": 0, "o": {"laps": 1, "fill": true, "track": OS.get_environment("NET_TRACK") if OS.get_environment("NET_TRACK") != "" else "bogaz"}})
 	await frames(60)
 	check(h.state == "lobby" and h.room.players.size() == 1, "room created, code " + str(h.room.get("code")))
 	code = h.room.code
@@ -110,6 +110,7 @@ func _ready() -> void:
 		print("   ", times)
 		check(JSON.stringify(results[h]) == JSON.stringify(results[nets[1]]), "everybody sees the same results")
 	await frames(60)
+	print("   phase=%s players=%d" % [room.phase, h.room.players.size()])
 	check(room.phase == "lobby" and h.room.players.size() == 3, "back in the lobby for a rematch")
 	h.leave(); await frames(60)
 	check(nets[1].room.host == nets[1].room.you or nets[2].room.host == nets[2].room.you, "host moves on when the host leaves")

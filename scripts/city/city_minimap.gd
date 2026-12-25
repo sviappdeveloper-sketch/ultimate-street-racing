@@ -7,6 +7,7 @@ const RANGE := 260.0          # metres from the centre to the edge
 
 var map: CityMap
 var car: CarSim
+var traffic: CityTraffic
 var _clock := 0.0
 
 func _ready() -> void:
@@ -63,6 +64,14 @@ func _draw() -> void:
 				elif kind == "tunnel":
 					col = Color(0.75, 0.65, 1.0, 0.95)
 				draw_line(clip[0], clip[1], col, w, true)
+	# cars around: patrol cars stand out, blinking while they chase
+	if traffic:
+		for d: Array in traffic.dots():
+			var p: Vector3 = d[0]
+			var v := (Vector2(p.x, p.z) - at).rotated(rot) * k
+			if v.length() > r - 8.0:
+				continue
+			draw_circle(c + v, 6.0 if d[2] else 3.5, d[1])
 	# north marker
 	var north := c + Vector2(0, -(r - 14.0)).rotated(rot)
 	draw_circle(north, 11.0, Color(0.035, 0.047, 0.085, 0.9))
