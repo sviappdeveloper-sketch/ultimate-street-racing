@@ -313,7 +313,10 @@ func step(inp: CarInput, dt: float) -> void:
 			nvf += signf(nvf) * lost * (0.93 if drifting else 0.80)
 		vel = fwd * nvf + side * nvs
 
-	# move and follow the road
+	_move(dt, throttle)
+
+## Moves the car along the race track: road height, walls, nitro bottles, jumps. FreeCar overrides it.
+func _move(dt: float, throttle: float) -> void:
 	pos += vel * dt
 	var pr := track.project(pos, idx)
 	var old_s := s

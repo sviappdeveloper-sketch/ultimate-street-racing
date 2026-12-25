@@ -415,7 +415,7 @@ func _update_modes(sim: CarSim, mode: String, state: String, dt: float) -> void:
 				_rows.put({"cams": rows, "unit": unit})
 			"serbest":
 				_panel.put({"k": mode, "km": snappedf(_dist / 1000.0, 0.1), "top": roundi(_top_speed * k), "unit": unit,
-					"title": str(_track.title) if _track else ""})
+					"title": str(_field("place_name", str(_track.title) if _track else ""))})
 
 	var bust := float(_field("bust", 0.0))
 	var chase := mode in CHASE_MODES and not done

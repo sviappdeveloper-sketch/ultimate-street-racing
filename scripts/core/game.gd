@@ -4,7 +4,7 @@ extends Node
 signal settings_changed
 
 const SAVE := "user://save.cfg"
-const VERSION := "0.7.0"
+const VERSION := "0.8.0"
 
 ## body = assets/cars/<body>.glb. price 0 = owned from the start; boss = won from that chapter's boss instead of bought.
 ## engine = sound set of CarAudio (v10, v8f, v8m, i6t, i4, f1v6, f1v8).

@@ -1,4 +1,4 @@
-# Devir notu (25 Aralık 2026, sürüm 0.7.0)
+# Devir notu (25 Aralık 2026, sürüm 0.8.0)
 
 Bu depoyu açan herkes (Claude'un başka bir oturumu dahil) buradan devam edebilir.
 
@@ -10,7 +10,15 @@ Bu depoyu açan herkes (Claude'un başka bir oturumu dahil) buradan devam edebil
 0.5.0: taçlı USR logosu (simge, açılış ekranı, ana menü; `assets/ui/`). Büyük İstanbul haritası (`scripts/core/track_istanbul.gd`, `tools/make_istanbul.py` ile üretilir): 10 km tek parça şehir yolu, 12 semt adı ekranda, başlangıç kapısı yok, sürüş rastgele bir yerden başlar. Kovalamacanın bütün geceleri ve serbest sürüş bu haritada. Kaçak modunda polis arabaları çarpılarak patlatılır (`scripts/race/explosion.gd`), aranma seviyesi takiple ve patlatmayla yükselir, seviyeye göre 2-6 polis gelir (`RaceCore._pursuit`). Serbest sürüşte 10 araba ve polis arabası sınırsız seçilir. Test: `tests/usr_chase_test.tscn`.
 0.6.0: garajda araba sağ yarıda tam görünür, sağ/sol okla araç değişir, parmakla 360 derece döner (`GarageScreen.spin`, `main.gd`). 8 geliştirme (fren, süspansiyon, turbo, gövde eklendi), 10 kademe; gövde kovalamaca hasarını azaltır (`CarSim.armor`), fren `brake_mul`. Serbest sürüşte araç resimleri (`assets/ui/cars/`, `tests/usr_thumbs.tscn` üretir). Hareketli açılış (`main._intro`, `assets/ui/intro_art.png`, `tools/make_intro.py`; simgeler `tools/make_logo.py`). Yönetici modu: Ayarlar'da sürüm yazısına 7 dokunuş, para sınırsız (`Game.is_admin`).
 0.7.0: garaj stüdyo sahnesinde (`scripts/ui/studio.gd`, pistten uzakta `Studio.AT`; kamera ortamı stüdyonun, tam çözünürlük ve MSAA 4x). Boya stüdyo yansımaları `car_paint.gdshader` `studio` + `car_env.gdshaderinc` `studio_env`. Garaj düzeni: araba ortada, ince üst şerit, alt bilgi satırı; Geliştir/Görünüm/Yetenek sağ panel. Hızlı kaydırma araba değiştirir, yavaş sürükleme döndürür (`GarageScreen._on_pad`). Satın alınmamış arabalar her girişte farklı canlı renkte (`GarageScreen._rand`). Asphalt 8 kalitesi için yeni detaylı modeller gerekir; ücretsiz/markasız uygun model aranmadı.
-Kavşaklı gerçek açık dünya yok: sürüş motoru tek hatlı yola dayanıyor.
+0.8.0: açık şehir, 1. aşama. Serbest sürüş artık pist değil, kavşaklı tek parça bir İstanbul: `scripts/city/`.
+- `city_map.gd` (`CityMap`): sabit tohumla üretilen yol ağı (Avrupa ve Asya ızgaraları, sahil yolları, Boğaziçi Köprüsü yükseltilmiş, Galata ve Atatürk köprüleri, Dolmabahçe Tüneli). Kesişen yollar kavşağa bölünür, yalnızca en büyük bağlı parça kalır (433 kavşak, 68 km). Su: `shore()`, semtler: `district_of()`. Sorgu: `locate()` (yol, t, merkezden uzaklık, yükseklik), `clear_of_road()`, `random_spot()`.
+- `city_car.gd` (`CityCar`, CarSim'den): `_move` yoldan bağımsız; bina çizgisi duvar (`drive_hw` = yol + kaldırım), yükseklik yol grafiğinden. CarSim'in hareket kısmı `_move()` olarak ayrıldı, pist davranışı aynı.
+- `city_world.gd` (`CityWorld`): yollar yarım parçalar halinde (kavşaktan s=500 ile başlar, yaya geçidi orada), kavşak çokgenleri, kaldırım, sokak lambaları (yol shader'ının lamba havuzlarıyla aynı yerde), zemin, deniz, köprü kuleleri ve halatları, tünel, camiler/Galata/Kız Kulesi/Çamlıca kulesi, vapurlar, parklar, ~5700 bina (Boğaz pistinin `Scenery._building` kodu, CityWorld onun beklediği `geo/clear_of_road/is_water` arayüzünü sağlar), şehir kenarında uzak bloklar. Gökyüzü ve ışık `Weather` ile.
+- `city_ride.gd` (`CityRide`): oyuncu, kamera (binalara girmez: `ChaseCamera.keep_out`), RaceHud yeniden kullanılır (`place_name` semt/köprü/tünel adı), `city_minimap.gd` dönen mini harita. `autopilot` yalnızca testler için.
+- `main.gd`: `mode == "serbest"` ise `start_city()`; şehirdeyken pist dünyası silinir, menüye dönüşte yeniden kurulur. Duraklatma `_pause_city()`.
+- Yarış ve kovalamaca 1. aşamada eski haritalarda (kovalamaca hâlâ `track_istanbul`).
+- Testler: `tests/city_map_plot.tscn` (/tmp/city_map.png), `city_world_test.tscn`, `city_ride_test.tscn` (otopilotla yolda kalma), `city_shots.tscn` (köprü, tünel, semt görüntüleri), `usr_chase_test.tscn` (şehirde serbest sürüş ve menüye dönüş dahil).
+- 2. aşama: yarışlar şehrin parçalarında kontrol noktalı rotalarla. 3. aşama: polis ve trafik yol grafiğinde, çok oyunculu şehre.
 
 **Sıradaki:** QR ile oda daveti, 10 araba daha, profil fotoğrafı, arkadaş listesi, liderlik tablosu, iOS, mağaza yayını. Kullanıcının FPS/ses/zorluk geri bildirimi bekleniyor.
 

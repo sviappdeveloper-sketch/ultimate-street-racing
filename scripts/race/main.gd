@@ -6,6 +6,8 @@ const TEST_BUILD := true   # shows the frame rate so testers can report it
 var track: TrackData
 var world: TrackWorld
 var race: Race
+var city: CityRide
+var _city_map: CityMap       # the open city's road graph, built once
 var menu: MainMenu
 var showroom: Node3D
 var show_car: CarVisual
@@ -145,7 +147,7 @@ func _load_track(id: String) -> void:
 
 ## Loading screen with the name of the track and a tip, then the build itself.
 func _travel(id: String) -> void:
-	if track.id == id:
+	if track.id == id and is_instance_valid(world):
 		return
 	_load_label.text = "%s\n\n%s" % [TrackDefs.get_def(id).title, TIPS[randi() % TIPS.size()]]
 	_load_label.visible = true
@@ -166,6 +168,8 @@ func _fade_in() -> void:
 func open_menu() -> void:
 	_clear()
 	# park the car on the coast road, turned slightly towards the camera
+	if not is_instance_valid(world):
+		_load_track(track.id)   # coming back from the open city
 	showroom = Node3D.new()
 	add_child(showroom)
 	var home: Dictionary = TrackDefs.get_def(track.id)
@@ -254,9 +258,12 @@ func _process(dt: float) -> void:
 func start_race(o: Dictionary = {}) -> void:
 	if _busy:
 		return
-	_busy = true
 	if o.is_empty():
 		o = _last_opts if not _last_opts.is_empty() else Game.race_opts.duplicate()
+	if str(o.get("mode", "")) == "serbest":
+		start_city(o)
+		return
+	_busy = true
 	_last_opts = o.duplicate(true)
 	get_tree().paused = false
 	await _fade_out()
@@ -271,6 +278,37 @@ func start_race(o: Dictionary = {}) -> void:
 	race.finished.connect(_on_finished)
 	Quality.adaptive = OS.has_feature("mobile")
 	Sfx.music(_race_music(o))
+	_busy = false
+	_fade_in()
+
+## Free ride: the whole open city instead of a race track.
+func start_city(o: Dictionary) -> void:
+	if _busy:
+		return
+	_busy = true
+	_last_opts = o.duplicate(true)
+	get_tree().paused = false
+	await _fade_out()
+	_clear()
+	_load_label.text = "İSTANBUL\n\n%s" % TIPS[randi() % TIPS.size()]
+	_load_label.visible = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(world):
+		remove_child(world)
+		world.free()
+	if _city_map == null:
+		_city_map = CityMap.new()
+		_city_map.build()
+	city = CityRide.new()
+	city.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(city)
+	city.setup(o, _city_map)
+	city.pause_requested.connect(pause)
+	_load_label.visible = false
+	Quality.adaptive = OS.has_feature("mobile")
+	Sfx.music("free")
 	_busy = false
 	_fade_in()
 
@@ -338,6 +376,9 @@ func _back_to_lobby() -> void:
 	_busy = false
 
 func pause() -> void:
+	if is_instance_valid(city):
+		_pause_city()
+		return
 	if race == null or get_tree().paused or (race.state == "finished" and not race.is_net):
 		return
 	if race.is_net:
@@ -358,6 +399,28 @@ func pause() -> void:
 		p.queue_free()
 		if race != null and race.mode == "serbest":
 			race.end_free_ride()
+		_to_menu())
+
+func _pause_city() -> void:
+	if get_tree().paused:
+		return
+	get_tree().paused = true
+	var p := PauseMenu.new()
+	add_child(p)
+	p.resume.connect(func() -> void:
+		get_tree().paused = false
+		p.queue_free())
+	p.restart.connect(func() -> void:
+		get_tree().paused = false
+		p.queue_free()
+		if is_instance_valid(city):
+			city.end_free_ride()
+		start_city(_last_opts))
+	p.quit.connect(func() -> void:
+		get_tree().paused = false
+		p.queue_free()
+		if is_instance_valid(city):
+			city.end_free_ride()
 		_to_menu())
 
 ## Online the race goes on while the menu is open.
@@ -401,9 +464,10 @@ func _on_finished(rows: Array, info: Dictionary) -> void:
 func _clear() -> void:
 	if net != null:
 		net.in_race = false
-	for n in [race, menu, showroom, mp]:
+	for n in [race, menu, showroom, mp, city]:
 		if is_instance_valid(n):
 			n.queue_free()
+	city = null
 	race = null
 	menu = null
 	showroom = null
@@ -411,7 +475,7 @@ func _clear() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		if OS.has_feature("mobile") and race != null and not race.is_net:
+		if OS.has_feature("mobile") and ((race != null and not race.is_net) or is_instance_valid(city)):
 			pause()
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and race == null and is_instance_valid(menu) and mp == null:
 		if not menu.handle_back():
