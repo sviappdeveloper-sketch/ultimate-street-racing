@@ -16,6 +16,7 @@ var _load_label: Label
 var _logo: TextureRect
 var _intro_bits: Array[Node] = []
 var _garage := false
+var _studio: Studio
 var _angle := 0.6
 var _spot: Transform3D
 var net: NetClient
@@ -179,6 +180,8 @@ func open_menu() -> void:
 	show_car.global_transform = _spot
 	show_cam = ChaseCamera.new()
 	showroom.add_child(show_cam)
+	_studio = Studio.new()
+	showroom.add_child(_studio)
 	show_cam.current = true
 	menu = MainMenu.new()
 	add_child(menu)
@@ -186,11 +189,28 @@ func open_menu() -> void:
 	menu.look_changed.connect(func(_a = null) -> void:
 		if is_instance_valid(show_car):
 			show_car.call("set_look", menu.preview_look()))
-	menu.garage.connect(func(on: bool) -> void: _garage = on)
+	menu.garage.connect(_set_garage)
 	if menu.has_signal("multiplayer_pressed"):
 		menu.connect("multiplayer_pressed", open_multiplayer)
 	Sfx.music("menu")
 	_fade_in()
+
+## The garage is a studio of its own: the car moves onto the turntable, the camera gets the studio
+## light, and the picture is drawn at full resolution with smooth edges.
+func _set_garage(on: bool) -> void:
+	_garage = on
+	if not is_instance_valid(show_car):
+		return
+	show_car.global_transform = Transform3D(Basis.IDENTITY, Studio.AT) if on else _spot
+	show_car.call("set_studio", on)
+	show_cam.environment = _studio.env if on else null
+	var vp := get_viewport()
+	if on:
+		vp.scaling_3d_scale = 1.0
+		vp.msaa_3d = Viewport.MSAA_4X
+	else:
+		vp.msaa_3d = Viewport.MSAA_DISABLED
+		Quality.apply(Quality.level)
 
 ## A straight, open stretch for the showroom, never inside a tunnel.
 func _show_place() -> float:
@@ -218,12 +238,18 @@ func _process(dt: float) -> void:
 		if not touched:
 			_angle += dt * 0.10
 		var base := atan2(-_spot.basis.z.x, -_spot.basis.z.z)
-		var a := base + 0.75 + sin(_angle) * 0.45 + (GarageScreen.spin.x if _garage else 0.0)
-		var hgt := 1.2 + (GarageScreen.spin.y if _garage else 0.0)
-		show_cam.orbit(_spot.origin, a, 7.4 if _garage else 7.0, hgt, 42.0)
-		# in the garage the car sits in the free right half of the screen, clear of the panel
-		show_cam.h_offset = -3.0 if _garage else -0.75
-		show_cam.v_offset = -0.8 if _garage else -0.55
+		if _garage:
+			# studio: the car in the middle; with a side panel open it moves to the left half
+			var panel := GarageScreen.tab != 0
+			var a2 := 0.75 + sin(_angle) * 0.45 + GarageScreen.spin.x
+			show_cam.orbit(Studio.AT, a2, 7.8 if panel else 6.9, 1.25 + GarageScreen.spin.y, 40.0)
+			show_cam.h_offset = 2.3 if panel else 0.0
+			show_cam.v_offset = -0.25 if panel else -0.35
+		else:
+			var a := base + 0.75 + sin(_angle) * 0.45
+			show_cam.orbit(_spot.origin, a, 7.0, 1.2, 42.0)
+			show_cam.h_offset = -0.75
+			show_cam.v_offset = -0.55
 
 func start_race(o: Dictionary = {}) -> void:
 	if _busy:

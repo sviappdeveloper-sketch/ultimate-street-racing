@@ -286,6 +286,12 @@ func set_headlights(on: bool) -> void:
 		s.visible = on
 
 
+## Garage studio reflections on the paint.
+func set_studio(on: bool) -> void:
+	if _paint:
+		_paint.set_shader_parameter("studio", 1.0 if on else 0.0)
+
+
 func set_showroom(on: bool) -> void:
 	_showroom = on
 	if not on:

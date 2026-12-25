@@ -5,6 +5,7 @@ uniform vec3 paint2 : source_color = vec3(0.9, 0.9, 0.92);   // stripe colour
 uniform int stripe = 0;          // 0 none, 1 twin, 2 offset, 3 side sweep, 4 nose chevrons, 5 two tone
 uniform float damage : hint_range(0.0, 1.0) = 0.0;
 uniform float gloss = 1.0;
+uniform float studio = 0.0;     // 1 in the garage studio
 varying vec3 wpos;
 varying vec3 lpos;
 varying vec3 lnrm;
@@ -75,6 +76,9 @@ void fragment() {
 	float ndv = clamp(-dot(v, n), 0.0, 1.0);
 	float f = 0.05 + 0.95 * pow(1.0 - ndv, 6.0);
 	vec3 e = fake_env(r, wpos);
+	if (studio > 0.0) {
+		e = mix(e, studio_env(r), studio);
+	}
 	vec3 col = stripe > 0 ? mix(paint, paint2, stripes(lpos, normalize(lnrm))) : paint;
 	float gl = gloss;
 	if (damage > 0.001) {
