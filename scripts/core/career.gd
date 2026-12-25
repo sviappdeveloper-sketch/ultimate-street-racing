@@ -116,6 +116,7 @@ func opts_for(id: String) -> Dictionary:
 			o[k] = e[k]
 	if e.has("side"):
 		o["chase"] = id
+		o["track"] = "istanbul"     # every chase night runs on the big Istanbul map
 		o["traffic"] = true
 		o["laps"] = 5
 	else:

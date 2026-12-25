@@ -1,4 +1,4 @@
-# Devir notu (23 Aralık 2026, sürüm 0.4.0)
+# Devir notu (25 Aralık 2026, sürüm 0.5.0)
 
 Bu depoyu açan herkes (Claude'un başka bir oturumu dahil) buradan devam edebilir.
 
@@ -7,7 +7,11 @@ Bu depoyu açan herkes (Claude'un başka bir oturumu dahil) buradan devam edebil
 **Durum:** 22 pist, 10 araba + polis, Legend modu, kovalamaca, serbest, LAN ve internet odaları (Firebase Spark, `usr` projesi) çalışıyor.
 0.4.0: arabalar CC0 konsept modellerden yeniden yapıldı (`tools/car_import.py`), yabancı isimler, gerçek ses kayıtları ve CC0 müzik, dokunarak devam hatası, siyah jant hatası, gökyüzü yansıması yükü.
 
+0.5.0: taçlı USR logosu (simge, açılış ekranı, ana menü; `assets/ui/`). Büyük İstanbul haritası (`scripts/core/track_istanbul.gd`, `tools/make_istanbul.py` ile üretilir): 10 km tek parça şehir yolu, 12 semt adı ekranda, başlangıç kapısı yok, sürüş rastgele bir yerden başlar. Kovalamacanın bütün geceleri ve serbest sürüş bu haritada. Kaçak modunda polis arabaları çarpılarak patlatılır (`scripts/race/explosion.gd`), aranma seviyesi takiple ve patlatmayla yükselir, seviyeye göre 2-6 polis gelir (`RaceCore._pursuit`). Serbest sürüşte 10 araba ve polis arabası sınırsız seçilir. Test: `tests/usr_chase_test.tscn`.
+Kavşaklı gerçek açık dünya yok: sürüş motoru tek hatlı yola dayanıyor.
+
 **Sıradaki:** QR ile oda daveti, 10 araba daha, profil fotoğrafı, arkadaş listesi, liderlik tablosu, iOS, mağaza yayını. Kullanıcının FPS/ses/zorluk geri bildirimi bekleniyor.
 
 **Araçlar:** Godot 4.5.1. Testler: `godot --headless res://tests/<ad>.tscn` (flow, net, ui_touch, ui_nav, car_api, audio, tap) ve `-s res://tests/sim_test.gd`, `story_check.gd`, `tracks_test.gd`. Görüntü: `tests/tour.tscn -- short <durak>`, `tests/car_sheet.sh`.
-**İmza:** APK aynı test anahtarıyla imzalanmalı (depoda yok, kullanıcının önceki çalışma alanında). Anahtar bulunamazsa yeni anahtarla imzalanan APK eskisinin üstüne kurulmaz.
+**İmza:** 0.5.0'dan beri test APK'ları Claude Duet proje klasöründeki `ultimate-street-racing/usr-test.keystore` ile imzalanır (alias `usrtest`, şifre `android`, yalnızca test için). 0.4.0 başka anahtarla imzalıydı, 0.5.0 kurulmadan önce eskisi silinmeli.
+**APK üretimi (Android SDK yok):** dışa aktarımda `package/signed=false` geçici yapılır, Editor Settings'te sahte `platform-tools/adb` ve `build-tools/*/apksigner` bulunan bir klasör gösterilir, sonra `uber-apk-signer` ile imzalanır.

@@ -13,6 +13,7 @@ var show_cam: ChaseCamera
 var overlay: CanvasLayer
 var fade: ColorRect
 var _load_label: Label
+var _logo: TextureRect
 var _garage := false
 var _angle := 0.6
 var _spot: Transform3D
@@ -36,6 +37,14 @@ func _ready() -> void:
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fade.theme = UiTheme.theme()
 	overlay.add_child(fade)
+	var logo := TextureRect.new()
+	logo.texture = load("res://assets/ui/splash.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	logo.set_anchors_preset(Control.PRESET_FULL_RECT)
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fade.add_child(logo)
+	_logo = logo
 	var l := Label.new()
 	l.text = "Yükleniyor…"
 	l.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -55,8 +64,11 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_load_label = l
+	l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	l.offset_bottom = -40
 	_load_track("bogaz")
 	l.visible = false
+	_logo.visible = false
 	net = NetClient.new()
 	add_child(net)
 	net.race_starting.connect(_start_net_race)

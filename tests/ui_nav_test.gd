@@ -164,7 +164,7 @@ func _quick() -> void:
 		await _frames()
 		await _press("SÜRÜŞE BAŞLA" if free else "YARIŞA BAŞLA")
 		var o: Dictionary = started[-1] if not started.is_empty() else {}
-		_ok("%s start_race opts (%s)" % [kind, o], o.get("track", "") == TrackDefs.all()[3].id and (o.get("mode") == "serbest") == free
+		_ok("%s start_race opts (%s)" % [kind, o], o.get("track", "") == ("istanbul" if free else TrackDefs.all()[3].id) and (o.get("mode") == "serbest") == free
 			and not o.has("event") and not o.has("chase"))
 		menu.close_screen()
 		await _frames()

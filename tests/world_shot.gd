@@ -11,6 +11,7 @@ func _ready() -> void:
 	var tod := "aksam"
 	var time := 0.6
 	var prefix := "world"
+	var tid := "bogaz"
 	for a: String in OS.get_cmdline_user_args():
 		var kv := a.split("=")
 		match kv[0]:
@@ -30,9 +31,11 @@ func _ready() -> void:
 				tod = kv[1]
 			"time":
 				time = float(kv[1])
+			"t":
+				tid = kv[1]
 			"prefix":
 				prefix = kv[1]
-	var t := TrackData.create(TrackDefs.BOGAZ)
+	var t := TrackData.create(TrackDefs.get_def(tid))
 	var world := TrackWorld.new()
 	add_child(world)
 	Quality.apply(q)

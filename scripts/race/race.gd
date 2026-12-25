@@ -76,10 +76,17 @@ var _strip_n := -1
 var _slow := 0.0             # slow-motion moment after a takedown, seconds of real time
 var _near_n := 0
 var _start_s := 0.0
+var district := ""           # place name on big maps, read by the HUD
+var _district_t := 0.0
+var _backup_toast := 0.0
+const COP_POOL := 6           # patrol cars in a pursuit, called in as the heat rises
 
 func setup(t: TrackData, w: TrackWorld, player_color: Color, player_name: String, o: Dictionary = {}) -> void:
 	opts = Game.RACE_DEFAULTS.duplicate()
 	opts.merge(o, true)
+	if t.open_world and not opts.has("start_s"):
+		opts["start_s"] = _random_start(t)
+		_skip = true          # no grid and no fly-over: the drive starts somewhere in the city
 	var story: String = opts.get("event", opts.get("chase", ""))
 	var m: String = opts.mode
 	var n := 0
@@ -89,10 +96,15 @@ func setup(t: TrackData, w: TrackWorld, player_color: Color, player_name: String
 		"eleme":
 			n = maxi(int(opts.rivals), 2)
 		"kacak":
-			n = [2, 2, 3, 3, 4][clampi(int(opts.get("heat", 1)), 1, 5) - 1]
+			n = COP_POOL
 		"polis":
 			n = clampi(int(opts.get("targets", 1)), 1, 4)
 	var mine := Game.my_stats() if m != "polis" else Game.car_stats("devriye")
+	var my_car := ""
+	if m == "serbest" and opts.has("car"):
+		# free ride: any car, owned or not
+		my_car = str(opts.car)
+		mine = Game.car_stats(my_car, Game.owned.get(my_car, {}).get("up", {}))
 	var foe := _rival_stats(story, mine, m)
 	var stats := []
 	me = n
@@ -119,7 +131,7 @@ func setup(t: TrackData, w: TrackWorld, player_color: Color, player_name: String
 		infos.append({"name": nm, "color": look.paint, "is_player": false, "slot": -1, "skill": skill})
 		looks.append(look)
 		stats.append(st)
-	var my_look := Game.my_look("devriye" if m == "polis" else "")
+	var my_look := Game.my_look("devriye" if m == "polis" else my_car)
 	infos.append({"name": player_name, "color": player_color if m != "polis" else Color(0.1, 0.45, 0.95), "is_player": true, "slot": 0})
 	looks.append(my_look)
 	stats.append(mine)
@@ -147,6 +159,18 @@ func setup(t: TrackData, w: TrackWorld, player_color: Color, player_name: String
 			_prev[i] = _pose(cars[i])
 			_curr[i] = _prev[i]
 	_describe(story)
+
+## A start point on a big map: a calm, open stretch of road, never on the bridge or in the tunnel.
+func _random_start(t: TrackData) -> float:
+	for _k in 40:
+		var s := randf() * t.length
+		var ok := not t.zone_at(s + 60.0) in ["tunnel", "bridge"] and not t.zone_at(s - 60.0) in ["tunnel", "bridge"]
+		for r in t.ramps:
+			if absf(wrapf(s - r.s, -t.length * 0.5, t.length * 0.5)) < 220.0:
+				ok = false
+		if ok:
+			return s
+	return 0.0
 
 ## Quick races scale with the player's own car and level, the story has its own curve.
 func _rival_stats(story: String, mine: Dictionary, m: String) -> Dictionary:
@@ -517,6 +541,22 @@ func _world_events() -> void:
 	if core.ev_caught >= 0:
 		hud.toast("%s DURDURULDU" % str(infos[core.ev_caught].name).to_upper())
 		_moment()
+	for p: Vector3 in core.ev_booms:
+		var fx := Explosion.new()
+		add_child(fx)
+		fx.global_position = p
+		var d := p.distance_to(player.pos)
+		Sfx.play("hit_big", clampf(1.4 - d / 120.0, 0.35, 1.0), 0.62)
+		cam.add_shake(clampf(1.0 - d / 60.0, 0.15, 0.9))
+		Game.vibrate(120)
+		hud.toast("POLİS ARACI PATLADI!  +NİTRO")
+		_moment()
+	if core.ev_heat:
+		hud.toast("ARANMA SEVİYESİ %d" % core.heat)
+		Sfx.play("unlock")
+	if core.ev_backup and core.time - _backup_toast > 12.0:
+		_backup_toast = core.time
+		hud.toast("TAKVİYE EKİP GELİYOR")
 
 ## A short slow-motion beat, only when nobody else has to wait for it.
 func _moment() -> void:
@@ -550,7 +590,9 @@ func _player_events() -> void:
 		hud.toast("TAKLA!  +NİTRO")
 	elif p.ev_trick == 2:
 		hud.toast("GİRDAP!  +NİTRO")
-	if p.ev_knock:
+	if p.ev_knock and mode == "kacak":
+		Game.stats.takedowns += 1
+	elif p.ev_knock:
 		hud.toast("DEVİRDİN!  +NİTRO")
 		Game.stats.takedowns += 1
 		_moment()
@@ -730,6 +772,16 @@ func _process(dt: float) -> void:
 	var a := Engine.get_physics_interpolation_fraction()
 	var fade := exp(-9.0 * dt)
 	for i in total:
+		if mode == "kacak" and cars[i].out:
+			# blown up or still on the way: out of sight and out of earshot
+			if visuals[i].visible:
+				visuals[i].visible = false
+				visuals[i].global_position = Vector3(0, -5000, 0)
+			continue
+		if not visuals[i].visible:
+			visuals[i].visible = true
+			_prev[i] = _pose(cars[i])
+			_curr[i] = _prev[i]
 		var xf: Transform3D = _prev[i].interpolate_with(_curr[i], a)
 		_off[i] *= fade
 		_off_yaw[i] *= fade
@@ -741,6 +793,7 @@ func _process(dt: float) -> void:
 			visuals[i].set_trick(cars[i].trick_angles())
 		visuals[i].sync(cars[i], core.inputs[i], dt)
 	world.update_bottles(core.time, player.progress)
+	_update_district(dt)
 	_update_traffic(dt)
 	if _slow > 0.0:
 		_slow -= dt / maxf(Engine.time_scale, 0.05)
@@ -793,6 +846,19 @@ func _update_traffic(dt: float) -> void:
 		v.global_transform = f
 		v.set_meta("fly", -f.basis.z * 14.0 + Vector3.UP * 7.0 + track.right[int(q[0] / track.step_len()) % track.count] * (9.0 if q[1] > 0.0 else -9.0))
 		v.roll(absf(core.traffic[i].v) * dt)
+
+func _update_district(dt: float) -> void:
+	if track.districts.is_empty():
+		return
+	_district_t -= dt
+	if _district_t > 0.0:
+		return
+	_district_t = 0.4
+	var d := track.district_at(player.s)
+	if d != district and d != "":
+		district = d
+		if state != "intro":
+			hud.toast(UiTheme.upper(d))
 
 func _update_tags(from: Vector3) -> void:
 	tags.clear()

@@ -71,7 +71,8 @@ func build(t: TrackData) -> void:
 		sc.build(self)
 		_build_terrain()
 		_build_water()
-		_build_gantry()
+		if not t.open_world:
+			_build_gantry()
 		_commit_chunks()
 		sc.commit_multi(_multi)
 	else:
@@ -83,7 +84,8 @@ func build(t: TrackData) -> void:
 		land.build_mesh(mats.land)
 		if theme.get("sea") != null:
 			_build_water()
-		_build_gantry()
+		if not t.open_world:
+			_build_gantry()
 		_commit_chunks()
 		dr.commit_multi(_multi)
 		used_props = dr.used

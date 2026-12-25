@@ -21,6 +21,8 @@ var ideal := PackedFloat32Array()  # racing line lateral offset
 var ramps: Array = []              # [{s, lat, width, len, h, roll}]  s = start of the ramp in metres, roll -1/0/1
 var bottles: Array = []            # [{s, lat}] nitro pick-ups
 var zones: Array = []              # [{name, from, to}] with from/to in metres
+var districts: Array = []          # [{name, from, to}] place names shown while driving (big maps)
+var open_world := false            # big map: no start gantry, the drive starts anywhere
 
 static func create(def: Dictionary) -> TrackData:
 	var t := TrackData.new()
@@ -31,6 +33,9 @@ static func create(def: Dictionary) -> TrackData:
 	t._build(def.points)
 	for z in def.get("zones", []):
 		t.zones.append({"name": z[0], "from": z[1] * t.length, "to": z[2] * t.length})
+	for z in def.get("districts", []):
+		t.districts.append({"name": z[0], "from": z[1] * t.length, "to": z[2] * t.length})
+	t.open_world = def.get("open_world", false)
 	for r in def.get("ramps", []):
 		t.ramps.append({"s": r[0] * t.length, "lat": r[1], "width": r[2], "len": r[3], "h": r[4], "roll": r[5]})
 	for b in def.get("bottles", []):
@@ -174,6 +179,13 @@ func frame(s: float, lateral := 0.0) -> Transform3D:
 
 func half_width(s: float) -> float:
 	return hw[int(wrap_s(s) / step_len()) % count]
+
+func district_at(s: float) -> String:
+	s = wrap_s(s)
+	for z in districts:
+		if s >= z.from and s < z.to:
+			return z.name
+	return ""
 
 func zone_at(s: float) -> String:
 	s = wrap_s(s)

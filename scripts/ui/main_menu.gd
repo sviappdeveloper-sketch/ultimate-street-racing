@@ -35,10 +35,17 @@ func _ready() -> void:
 	_shade(_shade_layer, Rect2(0, 0.55, 1, 0.45), Vector2(0, 1), Vector2(0, 0), 0.85)
 
 	_root = UiTheme.safe_root(self)
+	var badge := TextureRect.new()
+	badge.texture = load("res://assets/ui/usr_logo.png")
+	badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(badge)
+	UiTheme.place(badge, Vector2(0, 0), Vector2(30, 16), Vector2(170, 170))
 	var mark := UiWidgets.Wordmark.new()
 	_root.add_child(mark)
-	UiTheme.place(mark, Vector2(0, 0), Vector2(36, 18), Vector2(640, 176))
-	mark.scale = Vector2(0.78, 0.78)
+	UiTheme.place(mark, Vector2(0, 0), Vector2(216, 40), Vector2(640, 176))
+	mark.scale = Vector2(0.62, 0.62)
 
 	var gear := UiTheme.button("AYARLAR", open_settings, "", Vector2(200, 78))
 	_root.add_child(gear)

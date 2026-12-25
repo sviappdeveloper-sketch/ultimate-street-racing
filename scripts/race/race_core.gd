@@ -31,6 +31,18 @@ var verdict := ""             # "" running, "kactin", "yakalandin", "tamam", "su
 var ev_flash := -1            # this tick: camera index
 var ev_caught := -1           # this tick: car index
 var ev_blocks := false        # the road blocks changed
+# pursuit (kacak): heat climbs while the chase goes on, more patrol cars join, wrecked ones blow up
+const COPS_AT_HEAT := [2, 3, 4, 5, 6]
+const BACKUP_DELAY := 6.0     # seconds before a blown-up patrol car is replaced
+var start_heat := 1
+var heat_xp := 0.0
+var takedowns := 0
+var origin := 0.0             # big maps start anywhere: where the drive begins
+var ev_booms: Array = []      # this tick: positions of patrol cars that blew up
+var ev_heat := false          # this tick: the heat level went up
+var ev_backup := false        # this tick: a fresh patrol car joined
+var _back_at := {}            # car index -> earliest time it can come back
+var _next_backup := 0.0
 var _block_t := 14.0
 var _last_ds := {}
 var tick := 0
@@ -53,12 +65,18 @@ func setup(t: TrackData, count: int, opts: Dictionary, stats: Array) -> void:
 	knock = opts.get("knock", true)
 	skills = opts.get("skills", false)
 	heat = clampi(opts.get("heat", 1), 1, 5)
+	start_heat = heat
+	origin = float(opts.get("start_s", 0.0))
 	time_left = float(opts.get("seconds", -1.0)) if mode in ["kacak", "polis"] else -1.0
 	for i in count:
 		var c := CarSim.new()
 		c.setup(stats[i], t)
 		c.grip_mul = {"yagmur": 0.72, "kar": 0.62, "sis": 0.95, "firtina": 0.85}.get(opts.get("weather", "acik"), 1.0)
-		c.place(t.length - 9.0 - i * 8.0, -3.2 if i % 2 == 0 else 3.2)
+		if t.open_world:
+			c.place(t.wrap_s(origin - i * 8.0), -3.2 if i % 2 == 0 else 3.2)
+			c.progress = -i * 8.0
+		else:
+			c.place(t.length - 9.0 - i * 8.0, -3.2 if i % 2 == 0 else 3.2)
 		cars.append(c)
 		inputs.append(CarInput.new())
 		finish.append(-1.0)
@@ -89,6 +107,9 @@ func step() -> void:
 	ev_flash = -1
 	ev_caught = -1
 	ev_blocks = false
+	ev_booms.clear()
+	ev_heat = false
+	ev_backup = false
 	for c in cars:
 		c.draft = false
 		c.knock = knock and time > SAFE_START
@@ -328,11 +349,16 @@ func setup_chase(player_index: int) -> void:
 	for k in cars.size():
 		var c := cars[k]
 		c.is_cop = (k != hero) if mode == "kacak" else (k == hero)
+		var at := 0.0
 		if mode == "kacak":
 			# the fugitive leads, the patrol cars are close behind
-			c.place(track.wrap_s(60.0 if k == hero else 22.0 - i * 9.0), 0.0 if k == hero else (-2.8 if i % 2 == 0 else 2.8))
+			at = 60.0 if k == hero else 22.0 - mini(i, 3) * 9.0
 		else:
-			c.place(track.wrap_s(20.0 if k == hero else 85.0 + i * 16.0), 0.0 if k == hero else (-2.8 if i % 2 == 0 else 2.8))
+			at = 20.0 if k == hero else 85.0 + i * 16.0
+		c.place(track.wrap_s(origin + at), 0.0 if k == hero else (-2.8 if i % 2 == 0 else 2.8))
+		c.progress = at
+		if mode == "kacak" and k != hero and i >= COPS_AT_HEAT[heat - 1]:
+			_park(k)
 		if k != hero:
 			i += 1
 	knock = false     # chases use damage instead
@@ -344,17 +370,21 @@ func _chase(dt: float) -> void:
 	var h := cars[hero]
 	if mode == "kacak":
 		var near := INF
+		var active := 0
 		for i in cars.size():
 			var c := cars[i]
-			if i == hero:
+			if i == hero or c.out:
 				continue
+			if c.hp <= 0.0:
+				_blow_up(i, h)
+				continue
+			active += 1
 			var g := h.progress - c.progress
 			near = minf(near, absf(g))
-			if c.hp <= 0.0 and c.wreck_t <= 0.0:
-				c.hp = 1.0
 			# fresh patrol car: one that fell far behind joins again, out of sight
 			if g > 260.0 or g < -170.0:
 				_rejoin(c, h)
+		_pursuit(dt, h, near, active)
 		if near > NEAR_COP:
 			escape = minf(1.0, escape + dt / 11.0)
 			h.hp = minf(1.0, h.hp + dt * 0.012)     # a quiet moment
@@ -395,6 +425,44 @@ func _chase(dt: float) -> void:
 	if verdict != "":
 		finish[hero] = time
 
+## Heat rises the longer they keep up with you and with every patrol car you destroy;
+## each heat level calls more patrol cars, up to six.
+func _pursuit(dt: float, h: CarSim, near: float, active: int) -> void:
+	if near < NEAR_COP * 2.0:
+		heat_xp += dt / 38.0
+	var nh := clampi(start_heat + int(heat_xp), 1, 5)
+	if nh > heat:
+		heat = nh
+		ev_heat = true
+		_next_backup = minf(_next_backup, time)
+	if active >= COPS_AT_HEAT[heat - 1] or time < _next_backup:
+		return
+	for i in cars.size():
+		if i != hero and cars[i].out and time >= float(_back_at.get(i, 0.0)):
+			cars[i].out = false
+			_rejoin(cars[i], h)
+			_next_backup = time + 2.5
+			ev_backup = true
+			return
+
+## A destroyed patrol car explodes and leaves the chase; another one is sent later.
+func _blow_up(i: int, h: CarSim) -> void:
+	var c := cars[i]
+	ev_booms.append(c.pos)
+	takedowns += 1
+	heat_xp += 0.3
+	h.nitro = minf(CarSim.NITRO_MAX, h.nitro + 25.0)
+	_park(i)
+	_back_at[i] = time + BACKUP_DELAY
+
+func _park(i: int) -> void:
+	var c := cars[i]
+	c.out = true
+	c.hp = 0.0
+	c.vel = Vector3.ZERO
+	c.wreck_t = 0.0
+	_back_at[i] = time
+
 func _rejoin(c: CarSim, h: CarSim) -> void:
 	var p := h.progress - 135.0
 	c.place(track.wrap_s(p), -2.5 if c.lateral > 0.0 else 2.5)
@@ -429,9 +497,8 @@ func ram(a: CarSim, b: CarSim, rel: float) -> void:
 	if run.shield_t <= 0.0:
 		run.hp = maxf(0.0, run.hp - d * (1.5 if cop.nitro_level > 0 else 1.0) * (0.32 * [1.0, 0.56, 0.38, 0.2, 0.14][heat - 1] if mode == "kacak" else 0.9 + 0.14 * (cars.size() - 2)))
 	if cop.shield_t <= 0.0:
-		cop.hp = maxf(0.0, cop.hp - d * (1.6 if run.nitro_level >= 2 else 0.35) * (1.0 if mode == "kacak" else 0.35))
+		cop.hp = maxf(0.0, cop.hp - d * (1.6 if run.nitro_level >= 2 else 0.6) * (1.0 if mode == "kacak" else 0.35))
 		if mode == "kacak" and cop.hp <= 0.0:
-			cop.wreck(Vector3.ZERO)
 			run.ev_knock = true
 
 func active() -> Array:

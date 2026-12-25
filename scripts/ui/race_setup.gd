@@ -143,6 +143,8 @@ func build() -> void:
 	if free:
 		opts.mode = "serbest"
 		opts.traffic = Game.seen.get("free_traffic", true)
+		opts.track = "istanbul"      # free ride is the whole city, no other map
+		opts.car = str(Game.seen.get("free_car", Game.car_id))
 	elif not opts.mode in MODES:
 		opts.mode = "klasik"
 	header("SERBEST SÜRÜŞ" if free else "HIZLI YARIŞ")
@@ -153,6 +155,8 @@ func build() -> void:
 		_map.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	UiTheme.press_fx(_map)
 	_map.pressed.connect(func() -> void:
+		if free:
+			return
 		Sfx.play("click")
 		open_picker())
 	add(_map, Rect2(0, 96, 500, 344))
@@ -166,6 +170,8 @@ func build() -> void:
 	var go := button("SÜRÜŞE BAŞLA" if free else "YARIŞA BAŞLA", func() -> void: start.emit(), "Primary", Rect2(0, 560, 500, 130), 60)
 	go.name = "go"
 
+	if free:
+		_build_car_choice()
 	form = Form.new(false, 862.0, free)
 	add(form, Rect2(536, 110 if not free else 220, 862, 560))
 	form.set_values(opts)
@@ -189,9 +195,36 @@ func _paint_map() -> void:
 	var best := best_time(opts)
 	UiTheme.text(_map, Vector2(18, 328), "%s  ·  %.1f km%s" % [def.get("place", ""), MapPicker.length_km(def),
 		"  ·  en iyi " + UiTheme.time_text(best) if best > 0.0 and not free else ""], 25, UiTheme.MUTED, UiTheme.font(false, true, true))
-	UiTheme.slab(_map, Rect2(r.size.x - 224, 14, 212, 52), UiTheme.PANEL, 0.2, UiTheme.ACCENT)
-	UiTheme.text(_map, Vector2(r.size.x - 118, 51), "PİSTİ DEĞİŞTİR", 28, UiTheme.TEXT, UiTheme.font(true, true), 1)
+	if not free:
+		UiTheme.slab(_map, Rect2(r.size.x - 224, 14, 212, 52), UiTheme.PANEL, 0.2, UiTheme.ACCENT)
+		UiTheme.text(_map, Vector2(r.size.x - 118, 51), "PİSTİ DEĞİŞTİR", 28, UiTheme.TEXT, UiTheme.font(true, true), 1)
 	_map.draw_rect(r.grow(-1), UiTheme.LINE, false, 2.0)
+
+## Free ride: every car, the police car too, whether it is in the garage or not.
+static func free_cars() -> Array:
+	return Game.CARS.map(func(c: Dictionary) -> String: return str(c.id)) + ["devriye"]
+
+func _build_car_choice() -> void:
+	var cars := free_cars()
+	if not opts.car in cars:
+		opts.car = Game.car_id
+	var shown := painted(Rect2(640, 100, 654, 104), func(c: Control) -> void:
+		var d := Game.car_def(str(opts.car))
+		UiTheme.slab(c, Rect2(0, 0, c.size.x, c.size.y), UiTheme.PANEL, 0.1, UiTheme.LINE)
+		UiTheme.text(c, Vector2(c.size.x * 0.5, 50), UiTheme.upper(str(d.name)), 42, UiTheme.TEXT, UiTheme.font(true, true), 1)
+		UiTheme.text(c, Vector2(c.size.x * 0.5, 88), "SINIF %s  ·  GÜÇ %d" % [d.class, Game.power(Game.car_stats(str(opts.car),
+			Game.owned.get(opts.car, {}).get("up", {})))], 26, UiTheme.MUTED, UiTheme.font(false, true), 1))
+	var step := func(k: int) -> void:
+		Sfx.play("click")
+		var i := (cars.find(opts.car) + k + cars.size()) % cars.size()
+		opts.car = cars[i]
+		Game.seen["free_car"] = opts.car
+		Game.save()
+		shown.queue_redraw()
+	button("<", step.bind(-1), "", Rect2(536, 100, 96, 104), 48)
+	button(">", step.bind(1), "", Rect2(1302, 100, 96, 104), 48)
+	var cap := UiTheme.label("ARABA (hepsi serbest)", 26, UiTheme.MUTED, false, true)
+	add(cap, Rect2(536, 62, 500, 34))
 
 func open_picker() -> void:
 	if picker:
