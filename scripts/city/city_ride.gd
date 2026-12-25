@@ -28,6 +28,7 @@ var standings: Array = []
 var tags: Array = []
 var time := 0.0
 var place_name := "İstanbul"
+var repair: CityRepair
 var district := ""
 var traffic: CityTraffic
 var heat := 0
@@ -133,6 +134,10 @@ func setup(o: Dictionary, prebuilt_map: CityMap = null) -> void:
 		add_child(traffic)
 		traffic.setup(map, player, self)
 		minimap.traffic = traffic
+	repair = CityRepair.new()
+	add_child(repair)
+	repair.setup(map)
+	minimap.repairs = repair.positions()
 	if night:
 		title = str(opts.get("title", ""))
 		objective = Career.kacak_goal_text(str(opts.get("goal", "kac")), int(opts.get("goal_n", 0)))
@@ -307,7 +312,19 @@ func _physics_process(_dt: float) -> void:
 		_drive_self()
 	else:
 		hud.controls.read(_input)
+		if Game.settings.control == "easy":
+			_easy_drive()
 	player.step(_input, TICK)
+	if repair and state == "racing":
+		match repair.step(player, TICK):
+			"start":
+				hud.toast("TAMİR EDİLİYOR...")
+				Sfx.play("click", 0.6)
+			"done":
+				hud.shout("ARAÇ ONARILDI")
+				Sfx.play("unlock", 0.8)
+			"slow":
+				hud.toast("TAMİR İÇİN YAVAŞLA")
 	if traffic:
 		traffic.step(TICK)
 		heat = traffic.heat
@@ -361,6 +378,11 @@ func on_chase(kind: String, text: String, at: Variant = null) -> void:
 			Sfx.music("chase")
 		"points":
 			hud.shout("+%s" % text)
+		"cop_hit":
+			# a hard hit that did not finish it: show how much it has left
+			var left := int(text)
+			hud.toast("POLİS ARACI %s" % ("AĞIR HASARLI" if left <= 35 else "HASAR ALDI"))
+			cam.add_shake(0.25)
 		"boom":
 			var fx := Explosion.new()
 			add_child(fx)
@@ -471,6 +493,146 @@ func end_free_ride() -> Dictionary:
 		return {}        # leaving a chase night half way pays nothing
 	var score := player.odo * 0.03 + player.drift_score * 0.02 + (traffic.banked * 0.3 if traffic else 0.0)
 	return Career.finish(opts, {"place": 1, "time": time, "score": score, "margin": 0.0, "verdict": "", "hp": 1.0, "left": 0.0, "escaped": false})
+
+# easy driving: the car follows the road; a tap changes lane, a tap before a junction turns there
+var _ez_from := -1
+var _ez_to := -1
+var _ez_next := -1
+var _ez_lane := 0
+var _ez_turn := 0
+var _ez_stuck := 0.0
+var _ez_turn_next := false
+
+func _easy_drive() -> void:
+	var e := player.edge
+	var f := player.forward()
+	if e >= 0 and (_ez_to < 0 or not (_ez_to in [map.ea[e], map.eb[e]] and _ez_from in [map.ea[e], map.eb[e]])):
+		# on a new road: head for its end in front of the car
+		var b := map.eb[e]
+		var a := map.ea[e]
+		var ahead := b if (map.nodes[b] - player.pos).dot(f) > 0.0 else a
+		_ez_from = a if ahead == b else b
+		_ez_to = ahead
+		_ez_next = -1
+	if _ez_to < 0:
+		return
+	var from := map.nodes[_ez_from]
+	var to := map.nodes[_ez_to]
+	var dir := Vector3(to.x - from.x, 0, to.z - from.z).normalized()
+	var right := Vector3(-dir.z, 0, dir.x)
+	var dist := Vector2(to.x - player.pos.x, to.z - player.pos.z).length()
+	# a lane tap close to a junction says which way to turn there
+	var lane: int = hud.controls.lane
+	var taps: int = hud.controls.taps
+	if taps != _ez_lane:
+		var vv := player.vel.length()
+		var room := (vv * vv - 196.0) / 19.0 + 8.0      # metres to slow down for a square turn
+		if dist < maxf(150.0, room + 60.0):
+			_ez_turn = hud.controls.tap_dir
+			# too late for this junction (or it has no side road): turn at the next one
+			_ez_turn_next = dist < room or map.adj[_ez_to].size() < 3
+			if not _ez_turn_next:
+				_ez_next = -1
+		_ez_lane = taps
+	var v0 := player.vel.length()
+	if _ez_next < 0 and dist < maxf(80.0, v0 * v0 / 20.0 + 30.0):
+		_ez_next = _pick_way(_ez_to, _ez_from, dir, 0 if _ez_turn_next else _ez_turn)
+	# a dead end: turn the car round instead of grinding against the barrier
+	if _ez_next == _ez_from and dist < 16.0:
+		player.place_at(player.pos, player.yaw + PI)
+		player.vel = Vector3.ZERO
+		var tmp := _ez_from
+		_ez_from = _ez_to
+		_ez_to = tmp
+		_ez_next = -1
+		return
+	# stuck against something: put the car back on the road, facing the way it was going
+	_ez_stuck = _ez_stuck + TICK if v0 < 2.5 and _input.brake < 0.3 else 0.0
+	if _ez_stuck > 2.0:
+		_ez_stuck = 0.0
+		var ab := Vector3(to.x - from.x, 0, to.z - from.z)
+		var u := clampf(Vector3(player.pos.x - from.x, 0, player.pos.z - from.z).dot(ab) / maxf(ab.length_squared(), 1.0), 0.05, 0.95)
+		var at := from.lerp(to, u)
+		var ce := _edge_of(_ez_from, _ez_to)
+		if ce >= 0:
+			at.y = map.height_at(ce, u if map.ea[ce] == _ez_from else 1.0 - u)
+		player.place_at(at, atan2(-ab.x, -ab.z))
+		player.vel = Vector3.ZERO
+		return
+	# past the junction: carry on down the chosen road
+	if dist < 7.0 + player.vel.length() * 0.15 and _ez_next >= 0:
+		_ez_from = _ez_to
+		_ez_to = _ez_next
+		_ez_next = -1
+		if _ez_turn_next:
+			_ez_turn_next = false      # the asked turn is for this next junction
+		elif _ez_turn != 0:
+			_ez_turn = 0
+			hud.controls.lane = 0
+		return
+	var hw := 5.0
+	var cur := _edge_of(_ez_from, _ez_to)
+	if cur >= 0:
+		hw = map.ehw[cur]
+	var offset := float(lane) * maxf(hw - 2.4, 0.0) * 0.7
+	var along := Vector3(player.pos.x - from.x, 0, player.pos.z - from.z).dot(dir)
+	var L := Vector2(to.x - from.x, to.z - from.z).length()
+	var look := along + 9.0 + player.vel.length() * 0.45
+	var aim := from + dir * minf(look, L) + right * offset
+	var turn := 0.0
+	if _ez_next >= 0:
+		var nd := Vector3(map.nodes[_ez_next].x - to.x, 0, map.nodes[_ez_next].z - to.z).normalized()
+		turn = acos(clampf(nd.dot(dir), -1.0, 1.0))
+		if look > L:
+			# the lookahead runs into the next road
+			aim = to + nd * minf(look - L, 40.0) + Vector3(-nd.z, 0, nd.x) * offset
+	var to_aim := aim - player.pos
+	var want := atan2(-to_aim.x, -to_aim.z)
+	var diff := wrapf(want - player.yaw, -PI, PI)
+	var steer := clampf(-diff * 2.6, -1.0, 1.0)
+	if player.drifting:
+		steer = clampf(steer * 1.3, -1.0, 1.0)
+	_input.steer = steer
+	# ease off before a sharp turn, unless the player is drifting through it
+	var v := player.vel.length()
+	var corner := lerpf(60.0, 13.0, clampf(turn / 1.6, 0.0, 1.0))
+	var need := (v * v - corner * corner) / 20.0 + 12.0
+	if dist < need and v > corner and _input.brake < 0.3:
+		_input.throttle = 0.0
+		if v > corner + 5.0:
+			_input.brake = 0.25
+	elif _ez_turn != 0 and not _ez_turn_next and v > corner and dist < need * 1.4 + 20.0 and _input.brake < 0.3:
+		# asked to turn and a little late: brake harder to make it
+		_input.throttle = 0.0
+		_input.brake = 0.28
+	if absf(diff) > 0.9 and v > 18.0 and _input.brake < 0.3:
+		_input.throttle = 0.3
+
+## The road out of a junction: the one on the asked side, or the straightest.
+func _pick_way(node: int, came: int, dir: Vector3, side: int) -> int:
+	var right := Vector3(-dir.z, 0, dir.x)
+	var best := -1
+	var score := -1.0e9
+	for o: int in map.adj[node]:
+		var other := map.eb[o] if map.ea[o] == node else map.ea[o]
+		if other == came and map.adj[node].size() > 1:
+			continue
+		var d := Vector3(map.nodes[other].x - map.nodes[node].x, 0, map.nodes[other].z - map.nodes[node].z).normalized()
+		if d.dot(dir) < -0.4 and map.adj[node].size() > 2:
+			continue          # never a hairpin back
+		var sc := d.dot(dir) if side == 0 else d.dot(right) * float(side)
+		if sc > score:
+			score = sc
+			best = other
+	if side != 0 and score < 0.3:
+		return _pick_way(node, came, dir, 0)      # nothing on that side: carry on
+	return best if best >= 0 else came
+
+func _edge_of(u: int, v: int) -> int:
+	for e: int in map.adj[u]:
+		if map.ea[e] == v or map.eb[e] == v:
+			return e
+	return -1
 
 ## Test driver: heads for the next junction, then takes a random road from there.
 func _drive_self() -> void:

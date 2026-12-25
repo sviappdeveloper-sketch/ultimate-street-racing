@@ -1112,8 +1112,79 @@ func _dead_end_barriers() -> void:
 				var p1 := c + (right * cos(a1) + Vector3.UP * sin(a1)) * 0.45
 				g.tri(c, p1, p0, Color(0.85, 0.05, 0.05), Vector2(0.6, 0.6))
 			g.box(Transform3D(b, c + d * 0.03), Vector3(0.62, 0.14, 0.02), Color(1, 1, 1), Vector2(0.6, 0.6))
+		_fence(g, b, at + d * 0.45, hw)
+		# the board faces back up the road, towards the driver coming in
+		_arrow_board(g, Basis(-right, Vector3.UP, d), at - d * 0.1, hw - 1.4, 0, fposmod(i * 0.37, 1.0))
 		n += 1
+	_commit_arrows()
 	stats["dead_ends"] = n
+
+
+# ---------------------------------------------------------------- closures: fence and arrow boards
+
+var _arrows := Geo.new()
+var _arrow_mat: ShaderMaterial
+
+## A mesh fence standing on a barrier line: posts, rails and bars from kerb to kerb.
+func _fence(g: Geo, b: Basis, at: Vector3, hw: float) -> void:
+	var right := b.x
+	var steel := Color(0.62, 0.64, 0.66)
+	var posts := maxi(2, int(ceil(hw * 2.0 / 2.4)) + 1)
+	for k in posts:
+		var x := -hw + k * (hw * 2.0 / (posts - 1))
+		g.box(Transform3D(b, at + right * x + Vector3(0, 1.05, 0.05)), Vector3(0.09, 2.1, 0.09), steel, NO_LIT)
+	for y: float in [1.15, 1.6, 2.05]:
+		g.box(Transform3D(b, at + Vector3(0, y, 0.05)), Vector3(hw * 2.0, 0.05, 0.05), steel, NO_LIT, false)
+	var bars := int(hw * 2.0 / 0.42)
+	for k in bars:
+		var x := -hw + (k + 0.5) * (hw * 2.0 / bars)
+		g.box(Transform3D(b, at + right * x + Vector3(0, 1.6, 0.05)), Vector3(0.025, 0.9, 0.025), steel, NO_LIT)
+
+## An arrow board above a barrier. side +1 points to the right of a driver facing it,
+## -1 to the left, 0 both ways out from the middle (a dead end: turn round).
+func _arrow_board(g: Geo, b: Basis, at: Vector3, hw: float, side: int, phase: float) -> void:
+	var w := clampf(hw * 2.0 - 1.0, 2.6, 6.0)
+	var h := 0.9
+	var c := at + Vector3(0, 2.75, 0) + b.z * 0.12
+	for sx: float in [-1.0, 1.0]:
+		g.box(Transform3D(b, at + b.x * sx * (w * 0.5 - 0.2) + Vector3(0, 1.6, 0.12)), Vector3(0.12, 3.2, 0.12), Color(0.2, 0.2, 0.22), NO_LIT)
+	g.box(Transform3D(b, c - b.z * 0.03), Vector3(w + 0.2, h + 0.2, 0.06), Color(0.95, 0.75, 0.05), Vector2(0.6, 0.5))
+	var n := 5
+	var cw := w / n
+	for k in n:
+		var x0 := -w * 0.5 + k * cw
+		var x1 := x0 + cw
+		var dir := side
+		var order := k if side >= 0 else n - 1 - k
+		if side == 0:
+			# from the middle out to both ends
+			var mid := (n - 1) * 0.5
+			dir = 1 if k > mid else -1
+			order = int(absf(k - mid))
+		var p0 := c + b.x * x0 + Vector3.UP * (-h * 0.5)
+		var p1 := c + b.x * x1 + Vector3.UP * (-h * 0.5)
+		var p2 := c + b.x * x1 + Vector3.UP * (h * 0.5)
+		var p3 := c + b.x * x0 + Vector3.UP * (h * 0.5)
+		var u_l := 0.0 if dir >= 0 else 1.0
+		var u_r := 1.0 - u_l
+		if side == 0 and k == (n - 1) / 2:
+			# the middle chevron points down at the barrier: lit first, a plain block
+			u_l = 0.0
+			u_r = 0.0
+		_arrows.quad(p0, p1, p2, p3, Color.WHITE, Vector2(order, phase),
+			Vector2(u_l, 1), Vector2(u_r, 1), Vector2(u_r, 0), Vector2(u_l, 0))
+
+func _commit_arrows() -> void:
+	if _arrows.empty():
+		return
+	if _arrow_mat == null:
+		_arrow_mat = _shader("chase_arrow", {"count": 5.0})
+	var mi := MeshInstance3D.new()
+	mi.mesh = _arrows.mesh(_arrow_mat)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 420.0
+	add_child(mi)
+	_arrows = Geo.new()
 
 # ---------------------------------------------------------------- meshes
 
@@ -1191,7 +1262,10 @@ func setup_route(t: TrackData, def: Dictionary) -> void:
 				var col := red if k % 2 == 0 else white
 				g.box(Transform3D(b, at + right * x + Vector3(0, 0.45, 0)), Vector3(hw * 2.0 / n - 0.08, 0.9, 0.7), col, NO_LIT)
 				g.box(Transform3D(b, at + right * x + Vector3(0, 0.98, 0)), Vector3(0.24, 0.16, 0.24), Color(1.0, 0.55, 0.1), Vector2(3.0, 0.5))
+			_fence(g, b, at + d * 0.3, hw)
+			_arrow_board(g, b, at + d * 0.45, hw, _route_side(c, right), fposmod(bars * 0.29, 1.0))
 			bars += 1
+	_commit_arrows()
 	_gantry(g)
 	_start_line(g)
 	_checkpoints(g, int(def.get("checkpoints", 3)))
@@ -1206,6 +1280,15 @@ func setup_route(t: TrackData, def: Dictionary) -> void:
 	add_child(_extras)
 	_extras.setup(self)
 	stats["barred_streets"] = bars
+
+## Which way the race goes on from a junction, seen by a driver facing a closed side street
+## there: +1 right, -1 left.
+func _route_side(c: Vector3, right: Vector3) -> int:
+	var i := track.nearest(c, -1)
+	var ahead := track.pos[(i + int(22.0 / track.step_len())) % track.count]
+	var v := ahead - c
+	v.y = 0.0
+	return 1 if v.dot(right) >= 0.0 else -1
 
 func _gantry(g: Geo) -> void:
 	var f := track.frame(0.0)

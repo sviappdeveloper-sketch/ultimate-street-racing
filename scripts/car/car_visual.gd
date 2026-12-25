@@ -185,6 +185,7 @@ var _level := 0              # level the flames are coloured for
 var _boost := 0.0            # short flare after starting or upgrading nitro
 var _wrecked := false
 var _spark_cool := 0.0
+var _wear_spark := 0.0
 var _land_cool := 0.0
 var _out_t := 0.0
 
@@ -388,8 +389,10 @@ func sync(sim: CarSim, inp: CarInput, dt: float) -> void:
 
 	# wreck: smoke, repeated sparks, stuttering lamps
 	var wreck := sim.wreck_t > 0.0 and not sim.out
-	if _wreck_smoke.emitting != wreck:
-		_wreck_smoke.emitting = wreck
+	if wreck and not _wreck_smoke.emitting:
+		_wreck_smoke.emitting = true
+	elif not wreck and _wreck_smoke.emitting and _damage <= 0.7:
+		_wreck_smoke.emitting = false
 	if wreck:
 		var on := sin(_time * 47.0) + sin(_time * 29.0) > 0.2
 		_brake_mat.emission_energy_multiplier = 5.0 if on else 0.05
@@ -473,9 +476,21 @@ func _update_states(sim: CarSim, dt: float) -> void:
 	if absf(damage - _damage) > 0.01 or (damage == 0.0 and _damage != 0.0):
 		_damage = damage
 		_paint.set_shader_parameter("damage", damage)
-	var smoking := damage > 0.6 and not sim.out and not _showroom
+	# wear: smoke after the first hard hit, sparks after the second, flames before it gives out
+	var smoking := damage > 0.22 and not sim.out and not _showroom
 	if _damage_smoke.emitting != smoking:
 		_damage_smoke.emitting = smoking
+	var burning := damage > 0.7 and not sim.out and not _showroom
+	if burning and not _wreck_smoke.emitting:
+		_wreck_smoke.emitting = true
+	elif not burning and _wreck_smoke.emitting and float(_sim(sim, "wreck_t", 0.0)) <= 0.0:
+		_wreck_smoke.emitting = false
+	if damage > 0.5 and not sim.out and not _showroom:
+		_wear_spark -= dt
+		if _wear_spark <= 0.0:
+			_wear_spark = 0.5 if damage < 0.7 else 0.22
+			_spark_cool = 0.0
+			_spark(Vector3(0.85 * signf(sin(_time * 17.0)), 0.4, 1.6 * sin(_time * 5.0)))
 	var shield: float = float(_sim(sim, "shield_t", 0.0))
 	_bubble.visible = shield > 0.0 and not sim.out
 	if _bubble.visible:

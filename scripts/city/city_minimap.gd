@@ -9,6 +9,7 @@ var map: CityMap
 var car: CarSim
 var traffic: CityTraffic
 var friends: Callable          # online: the other players in the city
+var repairs: Array = []        # repair stops, drawn as green crosses
 var _clock := 0.0
 
 func _ready() -> void:
@@ -92,6 +93,26 @@ func _draw() -> void:
 			if v.length() > r - 8.0:
 				continue
 			draw_circle(c + v, 6.0 if d[2] else 3.5, d[1])
+	# repair stops: a green cross, kept on the rim when it is out of range
+	var nearest_far := -1
+	var nd := 1.0e12
+	for i in repairs.size():
+		var q: Vector3 = repairs[i]
+		var dd := Vector2(q.x, q.z).distance_squared_to(at)
+		if dd < nd:
+			nd = dd
+			nearest_far = i
+	for i in repairs.size():
+		var p: Vector3 = repairs[i]
+		var v := (Vector2(p.x, p.z) - at).rotated(rot) * k
+		var edge := v.length() > r - 12.0
+		if edge and i != nearest_far:
+			continue      # only the nearest stop is pointed at from the rim
+		v = v.limit_length(r - 12.0)
+		var col := Color(0.15, 0.95, 0.5, 0.55 if edge else 1.0)
+		draw_circle(c + v, 7.5, Color(0.03, 0.05, 0.06, 0.85))
+		draw_rect(Rect2(c + v - Vector2(4.5, 1.4), Vector2(9.0, 2.8)), col)
+		draw_rect(Rect2(c + v - Vector2(1.4, 4.5), Vector2(2.8, 9.0)), col)
 	# friends driving in the same city, online
 	if friends.is_valid():
 		for d: Array in friends.call():

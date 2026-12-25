@@ -14,6 +14,8 @@ const TAP_TOP := 0.25        # touches above this share of the screen belong to 
 var active := false
 ## Easy scheme: the lane the player picked, -1 left, 0 middle, 1 right. Reset by set_active.
 var lane := 0
+var taps := 0
+var tap_dir := 0
 ## Special skill: "" hides the button.
 var skill := ""
 var skill_cd := 0.0
@@ -114,6 +116,8 @@ static func nitro_window(level: int, t: float, full: bool, locked: bool) -> Stri
 	return ""
 
 func shift_lane(dir: int) -> void:
+	taps += 1          # counted even at the edge lane: in the open city a tap can mean "turn here"
+	tap_dir = dir
 	var to := clampi(lane + dir, -1, 1)
 	if to != lane:
 		lane = to

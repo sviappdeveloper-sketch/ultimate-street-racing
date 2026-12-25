@@ -52,6 +52,8 @@ var chase_score := 0            # points of the running chase, banked on escape
 var banked := 0
 var takedowns := 0
 var _hit_cd := {}
+var _dmg_cd := {}
+const HARD_HIT := 9.0      # m/s of closing speed that counts as a hard hit
 var _dist := PackedFloat32Array() # Dijkstra distance to the player, per junction
 var _dist_t := 0.0
 var _time := 0.0
@@ -397,9 +399,23 @@ func _ram(a: Agent, rel: float) -> void:
 		ride.call("on_chase", "points", str(pts))
 	if player.shield_t <= 0.0:
 		player.hp = maxf(0.05, player.hp - (1.0 - player.armor) * d * 0.32 * [1.0, 0.56, 0.38, 0.2, 0.14][heat - 1] * (1.6 if a.heavy else 1.0))
-	a.car.hp = maxf(0.0, a.car.hp - d * (1.6 if player.nitro_level >= 2 else 0.6) * (0.5 if a.heavy else 1.0) * (1.8 if a.parked else 1.0))
-	if a.car.hp <= 0.0:
+	# a police car takes 3-4 hard hits (a heavy unit 5-6), wearing down with each one;
+	# one bump is one hit, however many frames the cars stay in contact
+	if _time < float(_dmg_cd.get(a, -1.0)) or rel < 4.0:
+		return
+	_dmg_cd[a] = _time + 0.45
+	var hit := 0.06 if rel < HARD_HIT else lerpf(0.26, 0.36, clampf((rel - HARD_HIT) / 16.0, 0.0, 1.0))
+	if player.nitro_level >= 1:
+		hit *= 2.0
+	if a.heavy:
+		hit *= 0.62
+	if a.parked:
+		hit *= 1.3
+	a.car.hp = maxf(0.0, a.car.hp - hit)
+	if a.car.hp <= 0.001:
 		_blow_up(a)
+	elif rel >= HARD_HIT:
+		ride.call("on_chase", "cop_hit", str(int(roundf(a.car.hp * 100.0))), a.car.pos)
 
 func _blow_up(a: Agent) -> void:
 	takedowns += 1
