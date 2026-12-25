@@ -556,7 +556,7 @@ func _lobby() -> void:
 	m.open_options()
 	var seg: UiWidgets.Segmented = m._form.rows.weather.seg
 	_ok("host can edit options", not seg.buttons[0].disabled)
-	_ok("lobby offers bot fill, no solo mode", m._form.rows.has("fill") and m._form.rows.mode.seg.buttons.size() == 2)
+	_ok("lobby offers bot fill and the shared city, no solo mode", m._form.rows.has("fill") and m._form.rows.mode.seg.buttons.size() == 3)
 	seg.buttons[1].pressed.emit()
 	_ok("weather change is broadcast", net.calls[-1][0] == "opts" and net.calls[-1][1].weather == "yagmur" and net.calls[-1][1].laps == 2)
 	m._form.rows.mode.seg.buttons[1].pressed.emit()

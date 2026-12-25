@@ -9,6 +9,8 @@ signal chat(slot: int, text_id: int)
 signal race_starting(msg: Dictionary)
 signal snapshot(data: PackedByteArray)
 signal race_result(rows: Array)
+signal poses(list: Array)          # open city: where the others are
+signal left_city(slot: int)
 
 const ALPHABET := NetConfig.ALPHABET
 const SAVE := "user://session.json"
@@ -313,6 +315,11 @@ func _receive(v: Variant) -> void:
 			race_starting.emit(d)
 		"result":
 			race_result.emit(d.rows)
+		"poses":
+			if d.get("l") is Array:
+				poses.emit(d.l)
+		"gone_roam":
+			left_city.emit(int(d.get("s", -1)))
 		"chat":
 			chat.emit(int(d.slot), int(d.id))
 		"err":

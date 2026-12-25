@@ -283,12 +283,17 @@ func _paint_summary(c: Control, rows: Array, info: Dictionary) -> void:
 		items.append(["YAKALANAN", str(info.caught)])
 	if t >= 0.0:
 		items.append(["SÜRE", UiTheme.time_text(t)])
+	var cs: Variant = info.get("chase_sum")
+	if cs is Dictionary:
+		# a chase in the open city: the bounty and what happened on the way
+		items = [["KELLE ÖDÜLÜ", UiTheme.num(float(cs.get("bounty", 0)))], ["KOVALAMACA", UiTheme.time_text(float(cs.get("time", 0.0)))],
+			["PATLATILAN", str(int(cs.get("takedowns", 0)))], ["BARİKAT", str(int(cs.get("blocks", 0)))]]
 	var n := items.size()
 	for i in n:
 		var w := 700.0 / maxi(n, 1)
 		UiTheme.slab(c, Rect2(i * w + 6, 0, w - 12, 116), UiTheme.PANEL, 0.12, UiTheme.LINE)
 		UiTheme.text(c, Vector2(i * w + w * 0.5, 36), items[i][0], 24, UiTheme.MUTED, UiTheme.font(false, true), 1)
-		UiTheme.text(c, Vector2(i * w + w * 0.5 - 4, 96), items[i][1], 56, UiTheme.TEXT, UiTheme.font(true, true, true), 1)
+		UiTheme.text(c, Vector2(i * w + w * 0.5 - 4, 96), items[i][1], 56 if n < 4 else 44, UiTheme.TEXT, UiTheme.font(true, true, true), 1)
 
 func _paint_reward() -> void:
 	var c := _reward

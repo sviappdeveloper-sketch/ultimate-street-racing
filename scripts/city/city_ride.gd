@@ -4,6 +4,7 @@ extends Node3D
 ## the HUD shows the district, the distance and a turning minimap.
 
 signal pause_requested
+signal finished(rows: Array, info: Dictionary)
 
 const TICK := RaceCore.TICK
 
@@ -33,7 +34,13 @@ var heat := 0
 var bust := 0.0
 var escape := 0.0
 var chase_score := 0
+var night := false           # a fugitive's chase night: wanted from the start, ends on escape or arrest
+var objective := ""
+var title := ""
+var chase_phase := ""
+var search := []             # [centre, radius] of the police search, for the minimap
 var _backup_toast := -100.0
+var _cool_toast := -100.0
 
 var _input := CarInput.new()
 var _prev := Transform3D.IDENTITY
@@ -45,10 +52,32 @@ var autopilot := false       # tests: follow the roads by itself
 var _ap_target := Vector3.ZERO
 var _ap_node := -1
 
+# driving together online: the others' cars, drawn where their phones say they are
+class Friend:
+	var slot := 0
+	var name := ""
+	var vis: CarVisual
+	var tag: Label3D
+	var pos := Vector3.ZERO
+	var vel := Vector3.ZERO
+	var yaw := 0.0
+	var heat := 0
+	var shown_pos := Vector3.ZERO
+	var shown_yaw := 0.0
+	var age := 0.0
+	var sim: CarSim            # only for the wheels and lights of its visual
+
+var net: NetClient
+var friends := {}            # slot -> Friend
+var _grid: Array = []
+var _pose_tick := 0
+
 func setup(o: Dictionary, prebuilt_map: CityMap = null) -> void:
 	opts = Game.RACE_DEFAULTS.duplicate()
 	opts.merge(o, true)
-	opts.mode = "serbest"
+	night = str(opts.get("mode", "")) == "kacak"
+	opts.mode = "kacak" if night else "serbest"
+	mode = opts.mode
 	map = prebuilt_map
 	if map == null:
 		map = CityMap.new()
@@ -99,18 +128,165 @@ func setup(o: Dictionary, prebuilt_map: CityMap = null) -> void:
 	UiTheme.place(minimap, Vector2(1, 0), Vector2(-RaceHud.PAD - 210, 14), Vector2(210, 210))
 	minimap.map = map
 	minimap.car = player
-	if bool(opts.get("traffic", true)):
+	if bool(opts.get("traffic", true)) or night:
 		traffic = CityTraffic.new()
 		add_child(traffic)
 		traffic.setup(map, player, self)
 		minimap.traffic = traffic
+	if night:
+		title = str(opts.get("title", ""))
+		objective = Career.kacak_goal_text(str(opts.get("goal", "kac")), int(opts.get("goal_n", 0)))
+		traffic.goal_ok = _goal_met
+		traffic.start_chase(int(opts.get("heat", 1)))
 	Sfx.ambience({"yagmur": "rain", "firtina": "storm", "kar": "wind"}.get(str(opts.weather), ""))
 	district = CityMap.district_of(player.pos.x, player.pos.z)
 	place_name = district
-	hud.toast(UiTheme.upper(district))
+	hud.toast(UiTheme.upper(objective) if night else UiTheme.upper(district))
 
 func _exit_tree() -> void:
 	Sfx.ambience("")
+
+## Online: everybody in the room drives here too, each on their own phone.
+func join_net(n: NetClient, grid: Array) -> void:
+	net = n
+	is_net = true
+	_grid = grid
+	net.poses.connect(on_poses)
+	net.left_city.connect(_friend_gone)
+	minimap.friends = friend_dots
+	# everybody starts on the same street, one behind the other
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(str(net.room.get("code", "")))
+	var spot := map.random_spot(rng)
+	var order := 0
+	for k in grid.size():
+		if int(grid[k].get("slot", -1)) == int(net.room.get("you", -1)):
+			order = k
+	var back := Vector3(sin(float(spot[1])), 0.0, cos(float(spot[1])))
+	var at: Vector3 = spot[0] + back * 14.0 * order
+	var q := map.locate(at.x, at.y, at.z, 6.0)
+	if q[0] >= 0:
+		at.y = float(q[3])
+		player.place_at(at, float(spot[1]))
+	var names := []
+	for g: Dictionary in grid:
+		if int(g.get("slot", -1)) != int(net.room.get("you", -1)):
+			names.append(str(g.get("name", "")))
+	if not names.is_empty():
+		hud.toast("ŞEHİRDE: %s" % UiTheme.upper(", ".join(names)))
+
+func _friend(slot: int) -> Friend:
+	if friends.has(slot):
+		return friends[slot]
+	var g := {}
+	for x: Dictionary in _grid:
+		if int(x.get("slot", -1)) == slot:
+			g = x
+	var f := Friend.new()
+	f.slot = slot
+	f.name = str(g.get("name", "Oyuncu"))
+	f.vis = CarVisual.new()
+	add_child(f.vis)
+	var look := NetConfig.clean_look(g.get("look", {}))
+	look["paint"] = Game.PAINTS[clampi(int(g.get("paint", 0)), 0, Game.PAINTS.size() - 1)]
+	look["helmet"] = look.paint
+	look["police"] = false
+	f.vis.call("setup_car", look, false)
+	f.vis.set_headlights(true)
+	f.tag = Label3D.new()
+	f.tag.text = f.name
+	f.tag.font_size = 56
+	f.tag.outline_size = 12
+	f.tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	f.tag.no_depth_test = true
+	f.tag.fixed_size = false
+	f.tag.pixel_size = 0.012
+	f.tag.position = Vector3(0, 2.6, 0)
+	f.tag.modulate = look.paint.lightened(0.35)
+	f.vis.add_child(f.tag)
+	var cs := CityCar.new()
+	cs.setup_city(Game.car_stats("falkon"), map)
+	f.sim = cs
+	friends[slot] = f
+	return f
+
+func _friend_gone(slot: int) -> void:
+	if friends.has(slot):
+		var f: Friend = friends[slot]
+		hud.toast("%s ŞEHİRDEN AYRILDI" % UiTheme.upper(f.name))
+		f.vis.queue_free()
+		friends.erase(slot)
+
+func on_poses(list: Array) -> void:
+	var me := int(net.room.get("you", -1)) if net else 0
+	for item: Variant in list:
+		if not item is Dictionary:
+			continue
+		var slot := int(item.get("s", -1))
+		var q: Variant = item.get("q")
+		if slot == me or not q is Array or (q as Array).size() != 7:
+			continue
+		var f := _friend(slot)
+		var first := f.age == 0.0 and f.pos == Vector3.ZERO
+		f.pos = Vector3(float(q[0]), float(q[1]), float(q[2]))
+		f.yaw = float(q[3])
+		f.vel = Vector3(float(q[4]), 0.0, float(q[5]))
+		f.heat = int(q[6])
+		f.age = 0.0
+		if first:
+			f.shown_pos = f.pos
+			f.shown_yaw = f.yaw
+
+## Draw the others smoothly between their updates, and bump into them.
+func _update_friends(dt: float) -> void:
+	for slot: int in friends:
+		var f: Friend = friends[slot]
+		f.age += dt
+		var want := f.pos + f.vel * minf(f.age, 0.4)
+		var k := 1.0 - exp(-dt * 10.0)
+		if f.shown_pos.distance_to(want) > 40.0:
+			f.shown_pos = want
+		f.shown_pos = f.shown_pos.lerp(want, k)
+		f.shown_yaw = lerp_angle(f.shown_yaw, f.yaw, k)
+		f.vis.visible = f.shown_pos.distance_to(player.pos) < 600.0
+		if not f.vis.visible:
+			continue
+		var b := Basis(Vector3.UP, f.shown_yaw)
+		f.vis.global_transform = Transform3D(b, f.shown_pos)
+		f.sim.pos = f.shown_pos
+		f.sim.yaw = f.shown_yaw
+		f.sim.vel = f.vel
+		f.vis.sync(f.sim, _input_none, dt)
+		if f.vis.has_method("set_siren"):
+			pass
+		# a light push apart when the cars touch: each phone moves only its own car
+		var d := player.pos - f.shown_pos
+		d.y = 0.0
+		if d.length() < 3.8 and absf(player.pos.y - f.shown_pos.y) < 2.0:
+			var n := d.normalized() if d.length() > 0.01 else Vector3.RIGHT
+			player.pos += n * (3.8 - d.length()) * 0.5
+			var rel := (player.vel - f.vel).dot(n)
+			if rel < 0.0:
+				player.vel -= n * rel * 1.2
+				if -rel > 6.0:
+					cam.add_shake(clampf(-rel / 30.0, 0.1, 0.5))
+
+var _input_none := CarInput.new()
+
+func _send_pose() -> void:
+	_pose_tick += 1
+	if _pose_tick % 6 != 0 or net == null:
+		return
+	net.send({"t": "pose", "q": [snappedf(player.pos.x, 0.01), snappedf(player.pos.y, 0.01), snappedf(player.pos.z, 0.01),
+		snappedf(player.yaw, 0.001), snappedf(player.vel.x, 0.01), snappedf(player.vel.z, 0.01), heat]})
+
+## For the minimap: [position, colour] of the friends.
+func friend_dots() -> Array:
+	var out := []
+	for slot: int in friends:
+		var f: Friend = friends[slot]
+		out.append([f.shown_pos, f.tag.modulate])
+	return out
 
 func _pose() -> Transform3D:
 	var f := player.forward()
@@ -120,10 +296,14 @@ func _pose() -> Transform3D:
 	return Transform3D(Basis(right, n, -f), player.pos)
 
 func _physics_process(_dt: float) -> void:
-	if state != "racing":
-		return
 	_input.skill = false
-	if autopilot:
+	if state != "racing":
+		# the night is over: the car rolls to a stop while the police close in
+		_input.throttle = 0.0
+		_input.steer = 0.0
+		_input.brake = 1.0
+		_input.nitro = false
+	elif autopilot:
 		_drive_self()
 	else:
 		hud.controls.read(_input)
@@ -134,8 +314,12 @@ func _physics_process(_dt: float) -> void:
 		bust = traffic.bust
 		escape = traffic.escape
 		chase_score = traffic.chase_score
-		mode = "kacak" if heat > 0 else "serbest"
+		chase_phase = traffic.phase
+		search = traffic.search_circle()
+		mode = "kacak" if heat > 0 or night else "serbest"
 	time += TICK
+	if is_net:
+		_send_pose()
 	standings[0].progress = player.progress
 	_prev = _curr
 	_curr = _pose()
@@ -157,18 +341,12 @@ func _process(dt: float) -> void:
 	cam.follow(xf, player, dt)
 	if traffic:
 		traffic.present(dt)
+	if is_net:
+		_update_friends(dt)
 	_district_t -= dt
 	if _district_t <= 0.0:
 		_district_t = 0.5
-		var d := CityMap.district_of(player.pos.x, player.pos.z)
-		if player.edge >= 0:
-			match map.ekind[player.edge]:
-				"bridge":
-					d = "Boğaziçi Köprüsü"
-				"tunnel":
-					d = "Dolmabahçe Tüneli"
-				"lowbridge":
-					d = "Galata Köprüsü" if player.pos.x > -650.0 else "Atatürk Köprüsü"
+		var d := map.place_at(player.edge, player.pos)
 		if d != district:
 			district = d
 			place_name = d
@@ -182,7 +360,7 @@ func on_chase(kind: String, text: String, at: Variant = null) -> void:
 			hud.shout("POLİS PEŞİNDE!")
 			Sfx.music("chase")
 		"points":
-			hud.shout("+%s PUAN" % text)
+			hud.shout("+%s" % text)
 		"boom":
 			var fx := Explosion.new()
 			add_child(fx)
@@ -191,21 +369,80 @@ func on_chase(kind: String, text: String, at: Variant = null) -> void:
 			Sfx.play("hit_big", clampf(1.4 - d / 120.0, 0.35, 1.0), 0.62)
 			cam.add_shake(clampf(1.0 - d / 60.0, 0.15, 0.9))
 			Game.vibrate(120)
-			hud.toast("POLİS ARACI PATLADI!  +%s PUAN" % UiTheme.num(int(text)))
+			hud.toast("POLİS ARACI PATLADI!  +%s KELLE" % UiTheme.num(int(text)))
 		"heat":
 			hud.toast("ARANMA SEVİYESİ %s" % text)
 			Sfx.play("unlock")
 		"backup":
 			if time - _backup_toast > 12.0:
 				_backup_toast = time
-				hud.toast("TAKVİYE EKİP GELİYOR")
+				hud.toast("AĞIR EKİP GELİYOR" if text == "heavy" else "TAKVİYE EKİP GELİYOR")
+		"heli":
+			hud.toast("HELİKOPTER HAVADA!  TÜNELE YA DA KÖPRÜ ALTINA GİR")
+		"block":
+			hud.toast("İLERİDE BARİKAT VAR, ÇİVİLİ ŞERİT!" if text == "spikes" else "İLERİDE BARİKAT VAR!")
+		"block_passed":
+			hud.shout("BARİKAT AŞILDI  +%s" % text)
+		"spiked":
+			hud.toast("LASTİKLER PATLADI!")
+			Sfx.play("hit_big", 0.7, 1.3)
+		"cooldown":
+			if time - _cool_toast > 6.0:
+				_cool_toast = time
+				hud.toast("İZİNİ KAYBETTİLER  ·  SAKLAN")
+		"spotted":
+			hud.toast("SENİ GÖRDÜLER!")
 		"caught":
-			hud.toast("YAKALANDIN!  PUANLAR GİTTİ")
+			hud.toast("YAKALANDIN!  KELLE ÖDÜLÜ GİTTİ" if not night else "YAKALANDIN!")
 			Sfx.music("free")
+			if night:
+				_finish_night(false)
 		"escaped":
-			hud.toast("KAÇTIN!  +%s PUAN" % UiTheme.num(int(text)))
+			hud.toast("KAÇTIN!  +%s KELLE" % UiTheme.num(int(text)))
 			Sfx.play("unlock")
 			Sfx.music("free")
+			if night:
+				_finish_night(true)
+
+## The night's own goal: met once the bounty or the takedowns are there.
+func _goal_met() -> bool:
+	var n := int(opts.get("goal_n", 0))
+	match str(opts.get("goal", "kac")):
+		"odul":
+			return traffic.chase_score >= n
+		"patlat":
+			return traffic.takedowns >= n
+	return true
+
+func _finish_night(won: bool) -> void:
+	if _emitted:
+		return
+	_emitted = true
+	state = "finished"
+	traffic.triggers = false
+	hud.controls.set_active(false)
+	var sum := traffic.summary()
+	var bounty := int(sum.get("bounty", 0))
+	var start_heat := int(opts.get("heat", 1))
+	var line := 3000 * start_heat
+	if str(opts.get("goal", "")) == "odul":
+		line = int(int(opts.get("goal_n", 0)) * 1.5)
+	Game.stats.distance += player.odo / 1000.0
+	if won:
+		Game.stats.escapes += 1
+	Game.save()
+	var res := {"place": 1 if won else 2, "time": time, "score": bounty if won else 0, "margin": 0.0,
+		"verdict": "kactin" if won else "yakalandin", "hp": player.hp, "left": 0.0, "escaped": won and bounty >= line}
+	var rows := [{"pos": 1, "name": Game.settings.player, "color": Game.paint_color(), "is_player": true, "time": time, "best_lap": -1.0, "out": false, "left": false}]
+	var info := {"track": "Açık İstanbul", "new_record": false, "mode": "kacak", "is_net": false, "verdict": res.verdict,
+		"score": bounty, "opts": opts, "place": res.place, "chase_sum": sum}
+	info.merge(Career.finish(opts, res), true)
+	# a moment to see it happen before the results
+	var t := get_tree().create_timer(1.6)
+	await t.timeout
+	if is_inside_tree():
+		hud.visible = false
+		finished.emit(rows, info)
 
 ## Pull the camera towards the car until it stands over a road, not inside a building.
 func _keep_camera_out(car_at: Vector3, p: Vector3) -> Vector3:
@@ -230,6 +467,8 @@ func end_free_ride() -> Dictionary:
 	if _emitted:
 		return {}
 	_emitted = true
+	if night:
+		return {}        # leaving a chase night half way pays nothing
 	var score := player.odo * 0.03 + player.drift_score * 0.02 + (traffic.banked * 0.3 if traffic else 0.0)
 	return Career.finish(opts, {"place": 1, "time": time, "score": score, "margin": 0.0, "verdict": "", "hp": 1.0, "left": 0.0, "escaped": false})
 

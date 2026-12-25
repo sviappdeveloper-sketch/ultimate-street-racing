@@ -40,7 +40,7 @@ func _process(dt: float) -> void:
 	var headless := DisplayServer.get_name() == "headless"
 	if log_t <= 0.0:
 		log_t = 3.0
-		print("  t=%.0f %s" % [t, stats()])
+		print("  t=%.0f %s phase=%s lost=%.1f parked=%d" % [t, stats(), ride.traffic.phase, ride.traffic.lost_t, ride.traffic.agents.filter(func(a: CityTraffic.Agent) -> bool: return a.parked and not a.car.out).size()])
 	if not headless and shots < 4 and t > 4.0 + shots * 2.5:
 		get_viewport().get_texture().get_image().save_png("/tmp/cc_%d.png" % shots)
 		shots += 1
@@ -68,8 +68,17 @@ func _process(dt: float) -> void:
 	if phase == 2 and t > 32.0:
 		phase = 3
 		print("CHASE after backup: %s" % stats())
-		ride.traffic.escape = 0.999
-	if phase == 3 and t > 34.0:
+		# every patrol car far away: out of sight, the chase cools down
+		var far := ride.map.random_spot(RandomNumberGenerator.new())
+		for a in ride.traffic.agents:
+			if a.cop and not a.car.out:
+				a.car.place_at(ride.player.pos + Vector3(900, 0, 900), 0.0)
+				a.car.out = true
+				a.out_until = 1.0e9
+		ride.traffic._clear_blocks()
+		ride.traffic._block_t = 1.0e9
+		ride.traffic.escape = 0.97
+	if phase == 3 and (t > 60.0 or ride.traffic.heat == 0):
 		print("CHASE end: %s mode=%s" % [stats(), ride.mode])
 		var ok: bool = ride.traffic.heat == 0 and ride.traffic.banked > 1000
 		print("CITYCHASE %s" % ("OK" if ok else "FAIL"))

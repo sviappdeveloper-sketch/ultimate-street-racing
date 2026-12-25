@@ -421,7 +421,8 @@ func _update_modes(sim: CarSim, mode: String, state: String, dt: float) -> void:
 		var heat := int(_field("heat", 1))
 		match mode:
 			"kacak":
-				_panel.put({"k": mode, "heat": heat, "blink": Time.get_ticks_msec() / 300 % 2, "score": int(_field("chase_score", 0))})
+				_panel.put({"k": mode, "heat": heat, "blink": Time.get_ticks_msec() / 300 % 2, "score": int(_field("chase_score", 0)),
+					"label": "KELLE" if _field("chase_phase", null) != null else "PUAN"})
 			"polis":
 				var targets: Array = _field("targets", [])
 				var rows := []
@@ -463,7 +464,7 @@ func _update_modes(sim: CarSim, mode: String, state: String, dt: float) -> void:
 	_meters.visible = chase and mode == "kacak"
 	if _meters.visible:
 		_meters.put({"bust": int(round(clampf(bust, 0.0, 1.0) * 100.0)), "esc": int(round(clampf(float(_field("escape", 0.0)), 0.0, 1.0) * 100.0)),
-			"blink": Time.get_ticks_msec() / 250 % 2 if bust > 0.6 else 0})
+			"blink": Time.get_ticks_msec() / 250 % 2 if bust > 0.6 else 0, "cool": str(_field("chase_phase", "")) == "cooldown"})
 	_alarm.visible = chase and mode == "kacak" and bust > 0.15
 	if _alarm.visible:
 		_alarm.put({"a": snappedf(clampf(bust, 0.0, 1.0), 0.05), "side": Time.get_ticks_msec() / 320 % 2})
@@ -897,7 +898,7 @@ func _paint_panel(c: Control, d: Dictionary) -> void:
 		"kacak":
 			UiTheme.text(c, Vector2(46, 32), "ARANMA SEVİYESİ", 21, UiTheme.MUTED, cap)
 			UiTheme.stars(c, Vector2(170, 64), d.heat, 5, 20.0, edge.lightened(0.3))
-			UiTheme.text(c, Vector2(46, 96), "PUAN  %s" % UiTheme.num(d.get("score", 0)), 22, UiTheme.ACCENT, UiTheme.font(true, true, true))
+			UiTheme.text(c, Vector2(46, 96), "%s  %s" % [d.get("label", "PUAN"), UiTheme.num(d.get("score", 0))], 22, UiTheme.ACCENT, UiTheme.font(true, true, true))
 		"polis":
 			UiTheme.text(c, Vector2(46, 32), "KALAN KAÇAK", 21, UiTheme.MUTED, cap)
 			var w := UiTheme.text(c, Vector2(44, 92), str(d.left), 66, UiTheme.TEXT, num)
@@ -954,7 +955,7 @@ func _paint_meters(c: Control, d: Dictionary) -> void:
 		var col := UiTheme.COP_RED if i == 0 else UiTheme.GOOD
 		var hot: bool = i == 0 and d.blink == 1
 		UiTheme.slab(c, Rect2(x, 0, half, 54), Color(UiTheme.COP_RED, 0.92) if hot else UiTheme.PANEL, 0.16)
-		UiTheme.text(c, Vector2(x + 22, 26), "YAKALANMA" if i == 0 else "KAÇIŞ", 24, UiTheme.TEXT, cap)
+		UiTheme.text(c, Vector2(x + 22, 26), "YAKALANMA" if i == 0 else ("SOĞUMA" if d.get("cool", false) else "KAÇIŞ"), 24, UiTheme.TEXT, cap)
 		UiTheme.text(c, Vector2(x + half - 18, 26), "%%%d" % v, 24, UiTheme.TEXT, UiTheme.font(true, true, true), 2)
 		UiTheme.slab(c, Rect2(x + 14, 34, half - 28, 14), Color(1, 1, 1, 0.16), 0.4)
 		if v > 0:

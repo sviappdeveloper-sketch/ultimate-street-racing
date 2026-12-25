@@ -6,7 +6,7 @@ extends UiScreen
 signal start
 
 const MODES := ["klasik", "eleme", "zaman", "drift", "hiz"]
-const MODE_NAMES := {"klasik": "Klasik", "eleme": "Eleme", "zaman": "Zamana Karşı", "drift": "Drift", "hiz": "Hız Kamerası"}
+const MODE_NAMES := {"klasik": "Klasik", "eleme": "Eleme", "zaman": "Zamana Karşı", "drift": "Drift", "hiz": "Hız Kamerası", "sehir": "Şehirde Dolaş"}
 const MODE_TEXT := {"klasik": "Turları ilk bitiren kazanır.", "eleme": "Sırayla sonuncu elenir, tek kalan kazanır.",
 	"zaman": "Rakip yok. En iyi süreni geç.", "drift": "Yan yan kay, puan topla.", "hiz": "Kameralardan en hızlı geç, hızların toplanır.",
 	"serbest": "Bitiş yok. Trafiğin arasında keyfine sür."}
@@ -39,7 +39,7 @@ class Form extends VBoxContainer:
 		if not free:
 			var modes: Array = RaceSetup.MODES.duplicate()
 			if lobby:
-				modes = ["klasik", "eleme"]
+				modes = ["klasik", "eleme", "sehir"]
 			_add("mode", "MOD", modes, modes.map(func(m: String) -> String: return RaceSetup.MODE_NAMES[m]))
 			_add("laps", "TUR", [1, 2, 3, 4, 5], ["1", "2", "3", "4", "5"])
 			if lobby:
@@ -111,7 +111,12 @@ class Form extends VBoxContainer:
 		if free or not rows.has("mode"):
 			return
 		var mode: String = values.get("mode", "klasik")
-		rows.laps.row.visible = mode != "eleme"
+		rows.laps.row.visible = mode != "eleme" and mode != "sehir"
+		for k in ["fill", "knock"]:
+			if rows.has(k):
+				rows[k].row.visible = mode != "sehir"
+		if rows.has("level") and lobby:
+			rows.level.row.visible = mode != "sehir"
 		if rows.has("rivals"):
 			rows.rivals.row.visible = mode != "zaman" and mode != "eleme"
 			rows.level.row.visible = mode != "zaman"

@@ -273,7 +273,8 @@ func start_race(o: Dictionary = {}) -> void:
 		return
 	if o.is_empty():
 		o = _last_opts if not _last_opts.is_empty() else Game.race_opts.duplicate()
-	if str(o.get("mode", "")) == "serbest":
+	if str(o.get("mode", "")) in ["serbest", "kacak"]:
+		# free ride and the fugitive's chases run in the open city
 		start_city(o)
 		return
 	_busy = true
@@ -319,9 +320,10 @@ func start_city(o: Dictionary) -> void:
 	add_child(city)
 	city.setup(o, _city_map)
 	city.pause_requested.connect(pause)
+	city.finished.connect(_on_finished)
 	_load_label.visible = false
 	Quality.adaptive = OS.has_feature("mobile")
-	Sfx.music("free")
+	Sfx.music("chase" if str(o.get("mode", "")) == "kacak" else "free")
 	_busy = false
 	_fade_in()
 
@@ -350,6 +352,9 @@ func open_multiplayer() -> void:
 func _start_net_race(msg: Dictionary) -> void:
 	if race != null and race.is_net and msg.get("resumed", false):
 		return       # still in the same race, the snapshots carry on
+	if NetConfig.clean_opts(msg.get("opts", {})).mode == "sehir":
+		_start_net_city(msg)
+		return
 	while _busy:
 		await get_tree().process_frame
 	_busy = true
@@ -369,12 +374,60 @@ func _start_net_race(msg: Dictionary) -> void:
 	_busy = false
 	_fade_in()
 
+## Driving together in the open city: each phone runs its own city, the others' cars come
+## from the room ten times a second.
+func _start_net_city(msg: Dictionary) -> void:
+	if is_instance_valid(city) and city.is_net:
+		return
+	while _busy:
+		await get_tree().process_frame
+	_busy = true
+	await _fade_out()
+	_clear()
+	_load_label.text = "İSTANBUL\n\n%s" % TIPS[randi() % TIPS.size()]
+	_load_label.visible = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(world):
+		remove_child(world)
+		world.free()
+	if _city_map == null:
+		_city_map = CityMap.new()
+		_city_map.build()
+	var o := NetConfig.clean_opts(msg.opts)
+	net.in_race = true
+	city = CityRide.new()
+	add_child(city)
+	city.setup({"mode": "serbest", "tod": o.tod, "weather": o.weather, "traffic": true}, _city_map)
+	city.join_net(net, msg.get("grid", []))
+	city.pause_requested.connect(pause)
+	_load_label.visible = false
+	Quality.adaptive = OS.has_feature("mobile")
+	Sfx.music("free")
+	_busy = false
+	_fade_in()
+
+func _net_city_menu() -> void:
+	if is_instance_valid(_net_pause):
+		return
+	var p := PauseMenu.new()
+	_net_pause = p
+	if p.has_method("setup"):
+		p.call("setup", true)
+	city.add_child(p)
+	p.resume.connect(p.queue_free)
+	p.quit.connect(func() -> void:
+		p.queue_free()
+		net.send({"t": "back"})
+		net.in_race = false
+		_back_to_lobby())
+
 func _on_net_state(_s: String) -> void:
 	pass
 
 func _on_net_failed(m: String) -> void:
 	# the lobby shows its own errors; during a race we fall back to the menu
-	if race != null and race.is_net and net.state == "idle":
+	if ((race != null and race.is_net) or (is_instance_valid(city) and city.is_net)) and net.state == "idle":
 		await _back_to_lobby()
 		if is_instance_valid(mp) and mp.has_method("show_error"):
 			mp.show_error(m)
@@ -390,7 +443,10 @@ func _back_to_lobby() -> void:
 
 func pause() -> void:
 	if is_instance_valid(city):
-		_pause_city()
+		if city.is_net:
+			_net_city_menu()
+		else:
+			_pause_city()
 		return
 	if race == null or get_tree().paused or (race.state == "finished" and not race.is_net):
 		return
@@ -415,7 +471,7 @@ func pause() -> void:
 		_to_menu())
 
 func _pause_city() -> void:
-	if get_tree().paused:
+	if get_tree().paused or city.state == "finished":
 		return
 	get_tree().paused = true
 	var p := PauseMenu.new()
@@ -428,7 +484,7 @@ func _pause_city() -> void:
 		p.queue_free()
 		if is_instance_valid(city):
 			city.end_free_ride()
-		start_city(_last_opts))
+		start_race(_last_opts))
 	p.quit.connect(func() -> void:
 		get_tree().paused = false
 		p.queue_free()
@@ -461,7 +517,10 @@ func _to_menu() -> void:
 
 func _on_finished(rows: Array, info: Dictionary) -> void:
 	var r := ResultsScreen.new()
-	race.add_child(r)
+	if race != null:
+		race.add_child(r)
+	else:
+		city.add_child(r)
 	r.show_results(rows, info)
 	if info.get("is_net", false):
 		net.in_race = false

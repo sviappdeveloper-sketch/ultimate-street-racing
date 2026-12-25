@@ -184,6 +184,10 @@ func _on_msg(c: Client, d: Dictionary) -> void:
 					_err(c, e)
 		"loaded":
 			p.loaded = true
+		"pose":
+			r.on_pose(p, d)
+		"back":
+			r.back_from_city(p)
 		"chat":
 			r.broadcast({"t": "chat", "slot": p.slot, "id": clampi(int(d.get("id", 0)), 0, 7)})
 		"leave":

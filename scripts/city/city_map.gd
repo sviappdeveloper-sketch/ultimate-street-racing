@@ -4,7 +4,8 @@ extends RefCounted
 ## Pure data and queries, built the same way every time from a fixed seed. CityWorld draws it,
 ## CityCar drives on it.
 
-const HALF := 1250.0          # the map spans -HALF..HALF on x and z
+const HALF := 1250.0          # the dense city spans -HALF..HALF on x and z
+const OUTER := 3000.0         # the outskirts, highways and coasts reach this far
 const SEA := -1.4             # water level
 const GRID := 138.0
 const CELL := 50.0            # spatial hash cell
@@ -12,7 +13,11 @@ const WALK := 3.2             # pavement width beside ordinary roads
 const DECK_Y := 22.0          # Boğaziçi Köprüsü deck
 const DEAD_END_STOP := 3.4    # a car's centre stops this far before a road's end
 
-const HW := {"street": 5.6, "avenue": 7.6, "coast": 7.6, "bridge": 8.6, "lowbridge": 7.6, "tunnel": 7.0}
+const HW := {"street": 5.6, "avenue": 7.6, "coast": 7.6, "bridge": 8.6, "lowbridge": 7.6, "tunnel": 7.0,
+	"road": 5.4, "highway": 10.6, "alley": 3.6, "trench": 7.0}
+const SPECIAL := ["bridge", "tunnel", "lowbridge", "trench"]
+const NORTH_Z := -2350.0      # the northern highway
+const DECK_N := 30.0          # its bridge deck over the strait
 
 # graph
 var nodes := PackedVector3Array()      # x, height, z
@@ -28,7 +33,8 @@ var rng := RandomNumberGenerator.new()
 var build_ms := 0
 
 const DISTRICT_NAMES := ["Sultanahmet", "Fatih", "Karaköy", "Beyoğlu", "Taksim", "Beşiktaş", "Levent", "Ortaköy",
-	"Beylerbeyi", "Üsküdar", "Çamlıca", "Kadıköy"]
+	"Beylerbeyi", "Üsküdar", "Çamlıca", "Kadıköy", "Sarıyer", "Esenler", "Bakırköy", "Beykoz", "Ataşehir", "Maltepe"]
+const OUTSKIRTS := ["Sarıyer", "Esenler", "Bakırköy", "Beykoz", "Ataşehir", "Maltepe"]
 
 # ---------------------------------------------------------------- water and districts
 
@@ -63,6 +69,14 @@ static func europe(x: float, z: float) -> bool:
 	return x < strait_x(z)
 
 static func district_of(x: float, z: float) -> String:
+	if absf(x) > HALF or absf(z) > HALF:
+		if europe(x, z):
+			if z < -HALF:
+				return "Sarıyer"
+			return "Bakırköy" if z > 0.0 else "Esenler"
+		if z < -HALF:
+			return "Beykoz"
+		return "Maltepe" if z > 0.0 else "Ataşehir"
 	if europe(x, z):
 		if z > horn_z(x):
 			return "Sultanahmet" if x > -640.0 else "Fatih"
@@ -77,14 +91,32 @@ static func district_of(x: float, z: float) -> String:
 		return "Üsküdar" if x < 760.0 else "Çamlıca"
 	return "Kadıköy"
 
+## What to call where the car is: the district, or the name of the road when it has one.
+func place_at(e: int, p: Vector3) -> String:
+	if e >= 0:
+		match ekind[e]:
+			"bridge":
+				return "Yavuz Sultan Selim Köprüsü" if p.z < -1500.0 else "Boğaziçi Köprüsü"
+			"tunnel", "trench":
+				return "Marmaray Tüneli" if p.z > 300.0 else "Dolmabahçe Tüneli"
+			"lowbridge":
+				return "Galata Köprüsü" if p.x > -650.0 else "Atatürk Köprüsü"
+			"highway":
+				return "Kuzey Marmara Otoyolu" if p.z < -1800.0 else "Çevre Yolu"
+	return district_of(p.x, p.z)
+
 # ---------------------------------------------------------------- building
 
 func build() -> void:
 	var t0 := Time.get_ticks_msec()
 	rng.seed = 41453
 	_grid()
+	_alleys()
+	_outskirts()
 	_coasts()
 	_landmark_roads()
+	_highways()
+	_marmaray()
 	_split_crossings()
 	_prune_short()
 	_finish()
@@ -169,7 +201,7 @@ func _polyline(pts: Array, kind: String) -> Array:
 	var out := []
 	var prev := -1
 	for p: Vector2 in pts:
-		if absf(p.x) > HALF - 15.0 or absf(p.y) > HALF - 15.0 or shore(p.x, p.y) < 10.0:
+		if absf(p.x) > OUTER - 15.0 or absf(p.y) > OUTER - 15.0 or shore(p.x, p.y) < 10.0:
 			prev = -1
 			continue
 		var id := add_node(Vector3(p.x, 0.0, p.y))
@@ -184,7 +216,7 @@ func _coasts() -> void:
 	var off := 26.0
 	# European Bosphorus shore down to the Golden Horn, then along its north bank
 	var a := []
-	var z := -HALF
+	var z := -OUTER + 60.0
 	var hz := horn_z(strait_x(380.0) - strait_hw(380.0))
 	while z < hz - horn_hw(0.0) - off:
 		a.append(Vector2(strait_x(z) - strait_hw(z) - off, z))
@@ -205,17 +237,17 @@ func _coasts() -> void:
 		b.append(Vector2(sx, z))
 		z += step
 	x = b[-1].x - step
-	while x > -HALF:
+	while x > -OUTER + 60.0:
 		b.append(Vector2(x, marmara_z(x) - off))
 		x -= step
 	# Asian shore, then the Marmara east of Kadıköy
 	var c := []
-	z = -HALF
+	z = -OUTER + 60.0
 	while z < marmara_z(400.0) - off:
 		c.append(Vector2(strait_x(z) + strait_hw(z) + off, z))
 		z += step
 	x = c[-1].x + step
-	while x < HALF:
+	while x < OUTER - 60.0:
 		c.append(Vector2(x, marmara_z(x) - off))
 		x += step
 	var coast_nodes := []
@@ -263,7 +295,7 @@ func _nearest_node(p: Vector2, reach: float, need_y := 0.0) -> int:
 			continue
 		var special := false
 		for e: int in adj[i]:
-			if ekind[e] in ["bridge", "tunnel", "lowbridge"]:
+			if ekind[e] in SPECIAL:
 				special = true
 		if special:
 			continue
@@ -278,7 +310,7 @@ func _clear_corridor(a: Vector3, b: Vector3, width: float) -> void:
 	var fa := Vector2(a.x, a.z)
 	var fb := Vector2(b.x, b.z)
 	for e in ea.size():
-		if edead[e] or ekind[e] in ["bridge", "tunnel", "lowbridge"]:
+		if edead[e] or ekind[e] in SPECIAL:
 			continue
 		if _seg_dist(fa, fb, _flat(ea[e]), _flat(eb[e])) < width:
 			kill_edge(e)
@@ -336,6 +368,191 @@ func _landmark_roads() -> void:
 	add_edge(ti, to, "tunnel")
 	add_edge(to, n_top, "avenue")
 
+## Shortcuts: narrow alleys straight across some blocks of the old town, corner to corner.
+func _alleys() -> void:
+	var cells := {}
+	for e in ea.size():
+		if edead[e]:
+			continue
+		cells[Vector2i(roundi(nodes[ea[e]].x), roundi(nodes[ea[e]].z))] = ea[e]
+	var count := 0
+	for i in nodes.size():
+		if count >= 46 or adj[i].size() < 3 or rng.randf() > 0.16:
+			continue
+		# the node across the block: two steps along two different roads
+		var best := -1
+		for e1: int in adj[i]:
+			var n1 := eb[e1] if ea[e1] == i else ea[e1]
+			for e2: int in adj[n1]:
+				var n2 := eb[e2] if ea[e2] == n1 else ea[e2]
+				if n2 == i:
+					continue
+				var d1 := (_flat(n1) - _flat(i)).normalized()
+				var d2 := (_flat(n2) - _flat(n1)).normalized()
+				if absf(d1.dot(d2)) < 0.35 and _flat(i).distance_to(_flat(n2)) < 230.0 and _on_land(_flat(i), _flat(n2), 30.0):
+					best = n2
+		if best >= 0:
+			add_edge(i, best, "alley")
+			count += 1
+
+## The outskirts: a wide grid of suburban roads around the old city, on both continents.
+func _outskirts() -> void:
+	const G := 300.0
+	var ids := {}
+	var n := int(OUTER / G)
+	for i in range(-n, n + 1):
+		for j in range(-n, n + 1):
+			var p := Vector2(i * G + rng.randf_range(-45.0, 45.0), j * G + rng.randf_range(-45.0, 45.0))
+			if absf(p.x) < HALF + 60.0 and absf(p.y) < HALF + 60.0:
+				continue
+			if absf(p.x) > OUTER - 80.0 or absf(p.y) > OUTER - 80.0 or shore(p.x, p.y) < 80.0:
+				continue
+			ids[Vector2i(i, j)] = add_node(Vector3(p.x, 0.0, p.y))
+	for key: Vector2i in ids:
+		for d: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)]:
+			var other: Vector2i = key + d
+			if ids.has(other) and rng.randf() > 0.2 and _on_land(_flat(ids[key]), _flat(ids[other]), 40.0):
+				add_edge(ids[key], ids[other], "road")
+	# join them to the city: each edge node of the old grid meets the nearest suburb node
+	for key: Vector2i in ids:
+		var a: int = ids[key]
+		var pa := _flat(a)
+		var best := -1
+		var bd := 340.0
+		for i in nodes.size():
+			if adj[i].is_empty() or i == a:
+				continue
+			var q := _flat(i)
+			if absf(q.x) > HALF or absf(q.y) > HALF:
+				continue
+			var d := pa.distance_to(q)
+			if d < bd and _on_land(pa, q, 30.0):
+				bd = d
+				best = i
+		if best >= 0:
+			add_edge(a, best, "road")
+
+## A road along points, every point a node; returns the node ids.
+func _chain(pts: Array, kind: String) -> Array:
+	var out := []
+	for k in pts.size():
+		var p: Vector3 = pts[k]
+		out.append(add_node(p))
+		if k > 0:
+			add_edge(out[k - 1], out[k], kind)
+	return out
+
+func _link_end(node: int, reach: float, own: Array = [], kind := "highway") -> void:
+	var p := _flat(node)
+	var best := -1
+	var bd := reach
+	for i in nodes.size():
+		if i == node or adj[i].is_empty() or nodes[i].y != 0.0 or own.has(i):
+			continue
+		var special := false
+		for e: int in adj[i]:
+			special = special or ekind[e] in SPECIAL
+		if special:
+			continue
+		var d := _flat(i).distance_to(p)
+		if d < bd and d > 20.0:
+			bd = d
+			best = i
+	if best >= 0:
+		add_edge(node, best, kind)
+
+## Long fast roads: a northern highway with its own bridge over the strait, two long legs down
+## the west and the east, two straight radials into the city from the north and two from the sides.
+func _highways() -> void:
+	var sx := strait_x(NORTH_Z)
+	var shw := strait_hw(NORTH_Z)
+	var w_top := sx - shw - 40.0
+	var e_top := sx + shw + 40.0
+	var w_base := w_top - 380.0
+	var e_base := e_top + 380.0
+	# keep the ground clear where the bridge ramps are still low
+	var wz := NORTH_Z + 70.0 * sin(w_base / 650.0)
+	var ez := NORTH_Z + 70.0 * sin(e_base / 650.0)
+	_clear_corridor(Vector3(w_base, 0, wz), Vector3(w_base, 0, wz).lerp(Vector3(w_top, 0, wz), 0.5), 28.0)
+	_clear_corridor(Vector3(e_base, 0, ez), Vector3(e_base, 0, ez).lerp(Vector3(e_top, 0, ez), 0.5), 28.0)
+	var west := []
+	var x := -OUTER + 220.0
+	while x < w_base:
+		west.append(Vector3(x, 0.0, NORTH_Z + 70.0 * sin(x / 650.0)))
+		x += 125.0
+	west.append(Vector3(w_base, 0.0, NORTH_Z + 70.0 * sin(w_base / 650.0)))
+	var wn := _chain(west, "highway")
+	var east := []
+	east.append(Vector3(e_base, 0.0, NORTH_Z + 70.0 * sin(e_base / 650.0)))
+	x = e_base + 125.0
+	while x < OUTER - 220.0:
+		east.append(Vector3(x, 0.0, NORTH_Z + 70.0 * sin(x / 650.0)))
+		x += 125.0
+	var en := _chain(east, "highway")
+	var deck := [add_node(Vector3(w_top, DECK_N, NORTH_Z + 70.0 * sin(w_top / 650.0))), add_node(Vector3(e_top, DECK_N, NORTH_Z + 70.0 * sin(e_top / 650.0)))]
+	add_edge(wn[-1], deck[0], "bridge")
+	add_edge(deck[0], deck[1], "bridge")
+	add_edge(deck[1], en[0], "bridge")
+	# the two long legs, almost straight
+	for side: float in [-1.0, 1.0]:
+		var leg := []
+		var z := NORTH_Z + 125.0
+		var xl := side * (OUTER - 220.0)
+		while z < 980.0:
+			leg.append(Vector3(xl + 30.0 * sin(z / 900.0), 0.0, z))
+			z += 130.0
+		var ln := _chain(leg, "highway")
+		add_edge((wn[0] if side < 0.0 else en[-1]), ln[0], "highway")
+		_link_end(ln[-1], 420.0, ln)
+	# straight radials from the north into the city
+	for rx: float in [-760.0, 1080.0]:
+		var line := []
+		var z := NORTH_Z + 150.0
+		while z < -HALF - 20.0:
+			line.append(Vector3(rx, 0.0, z))
+			z += 140.0
+		var ln := _chain(line, "highway")
+		_link_end(ln[0], 300.0, ln)
+		_link_end(ln[-1], 420.0, ln)
+	# and straight from the west and the east legs into the city
+	for spec: Vector2 in [Vector2(-1.0, 140.0), Vector2(1.0, 300.0)]:
+		var line := []
+		var xx := spec.x * (OUTER - 380.0)
+		while absf(xx) > HALF + 30.0:
+			line.append(Vector3(xx, 0.0, spec.y))
+			xx -= spec.x * 140.0
+		var ln := _chain(line, "highway")
+		_link_end(ln[0], 320.0, ln)
+		_link_end(ln[-1], 360.0, ln)
+
+## Marmaray Tüneli: a straight tunnel deep under the strait, from Sultanahmet to Üsküdar, with an
+## open ramp down to each portal.
+func _marmaray() -> void:
+	var p0 := Vector3(-330.0, 0.0, 805.0)
+	var p1 := Vector3(880.0, 0.0, 735.0)
+	var L := Vector2(p0.x, p0.z).distance_to(Vector2(p1.x, p1.z))
+	var profile := [[0.0, 0.0, "trench"], [95.0, -7.0, "tunnel"], [210.0, -17.0, "tunnel"], [L * 0.38, -18.0, "tunnel"],
+		[L * 0.62, -18.0, "tunnel"], [L - 210.0, -17.0, "tunnel"], [L - 95.0, -7.0, "trench"], [L, 0.0, ""]]
+	_clear_corridor(p0.lerp(p1, -0.02), p0.lerp(p1, 95.0 / L + 0.03), 24.0)
+	_clear_corridor(p0.lerp(p1, 1.0 - 95.0 / L - 0.03), p0.lerp(p1, 1.02), 24.0)
+	var ids := []
+	for k in profile.size():
+		var u: float = float(profile[k][0]) / L
+		var p := p0.lerp(p1, u)
+		p.y = float(profile[k][1])
+		var id := -1
+		if k == 0 or k == profile.size() - 1:
+			id = _nearest_node(Vector2(p.x, p.z), 60.0)
+		if id < 0:
+			id = add_node(p)
+		ids.append(id)
+		if k > 0:
+			var kind: String = profile[k - 1][2]
+			add_edge(ids[k - 1], id, kind)
+	for end: int in [ids[0], ids[-1]]:
+		if adj[end].size() < 2:
+			_link_end(end, 200.0, ids, "avenue")
+
 static func _seg_dist(a: Vector2, b: Vector2, c: Vector2, d: Vector2) -> float:
 	if Geometry2D.segment_intersects_segment(a, b, c, d) != null:
 		return 0.0
@@ -381,9 +598,9 @@ func _split_crossings() -> void:
 				var yf := height_at(f, tf)
 				if absf(ye - yf) > 7.0:
 					continue   # an overpass
-				if ekind[e] in ["bridge", "tunnel", "lowbridge"] or ekind[f] in ["bridge", "tunnel", "lowbridge"]:
+				if ekind[e] in SPECIAL or ekind[f] in SPECIAL:
 					# never put a junction on a bridge or in the tunnel: the smaller road gives way
-					kill_edge(f if ekind[e] in ["bridge", "tunnel", "lowbridge"] else e)
+					kill_edge(f if ekind[e] in SPECIAL else e)
 					changed = true
 					break
 				var hit2: Vector2 = hit
@@ -400,7 +617,7 @@ func _split_crossings() -> void:
 ## Merge junctions that ended up almost on top of each other.
 func _prune_short() -> void:
 	for e in ea.size():
-		if edead[e] or ekind[e] in ["bridge", "tunnel", "lowbridge"]:
+		if edead[e] or ekind[e] in SPECIAL:
 			continue
 		var a := ea[e]
 		var b := eb[e]
@@ -520,7 +737,7 @@ func edge_len(e: int) -> float:
 
 ## Width that cars may use on edge e (half): the road plus its pavement, bridges only the deck.
 func drive_hw(e: int) -> float:
-	return ehw[e] + (0.3 if ekind[e] in ["bridge", "tunnel", "lowbridge"] else WALK - 0.6)
+	return ehw[e] + (0.3 if ekind[e] in SPECIAL else WALK - 0.6)
 
 ## The road under (x, y, z): [edge, t, distance from the centre line, height] of the road that
 ## holds the point best, edge -1 when none is near. `reach` limits the height difference.
@@ -554,6 +771,8 @@ func locate(x: float, y: float, z: float, reach := 4.5) -> Array:
 func clear_of_road(x: float, z: float, margin: float) -> bool:
 	var p := Vector2(x, z)
 	for e: int in near(x, z):
+		if ekind[e] == "tunnel" and nodes[ea[e]].y < -6.0 and nodes[eb[e]].y < -6.0:
+			continue
 		if ekind[e] == "bridge" and height_at(e, 0.5) > 6.0:
 			var a := _flat(ea[e])
 			var b := _flat(eb[e])
@@ -570,7 +789,7 @@ func clear_of_road(x: float, z: float, margin: float) -> bool:
 func random_spot(r: RandomNumberGenerator) -> Array:
 	for tries in 200:
 		var e := r.randi() % ea.size()
-		if ekind[e] in ["bridge", "tunnel", "lowbridge"] or edge_len(e) < 70.0:
+		if ekind[e] in SPECIAL or edge_len(e) < 70.0:
 			continue
 		var a := nodes[ea[e]]
 		var b := nodes[eb[e]]

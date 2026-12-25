@@ -211,7 +211,7 @@ func set_look(look: Dictionary) -> void:
 		return
 	var body := String(_look.body)
 	if bool(_look.police):
-		body = "devriye"
+		body = String(_look.get("police_body", "devriye"))
 	if not BODIES.has(body):
 		body = "falkon"
 	if body != _body_name:
@@ -223,7 +223,7 @@ func set_paint(c: Color) -> void:
 	_look.paint = c
 	if _paint == null:
 		return
-	var col: Color = POLICE_PAINT if _body_name == "devriye" else c
+	var col: Color = POLICE_PAINT if _body_name == "devriye" or bool(_look.police) else c
 	_paint.set_shader_parameter("paint", col)
 	_ghost.set_shader_parameter("tint", col.lerp(Color(0.55, 0.75, 1.0), 0.55))
 	var lum := col.r * 0.299 + col.g * 0.587 + col.b * 0.114
@@ -699,6 +699,28 @@ func _point(model: Node, n: String, fallback: Vector3) -> Vector3:
 	return p.position if p else fallback
 
 
+## Roof light bar for a police car on an ordinary body (the patrol body has its own).
+func _light_bar(low: Node3D, box: AABB) -> void:
+	var bar := Node3D.new()
+	bar.position = Vector3(0.0, box.end.y + 0.07, box.get_center().z + box.size.z * 0.06)
+	low.add_child(bar)
+	var base := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(1.25, 0.08, 0.3)
+	base.mesh = bm
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.05, 0.05, 0.06)
+	base.material_override = dark
+	bar.add_child(base)
+	for i in 2:
+		var lamp := MeshInstance3D.new()
+		var lm := BoxMesh.new()
+		lm.size = Vector3(0.52, 0.13, 0.26)
+		lamp.mesh = lm
+		lamp.material_override = _siren_mats[i]
+		lamp.position = Vector3(-0.3 if i == 0 else 0.3, 0.1, 0.0)
+		bar.add_child(lamp)
+
 func _load_body(body_name: String) -> void:
 	for n in _model_root:
 		n.get_parent().remove_child(n)
@@ -758,6 +780,8 @@ func _load_body(body_name: String) -> void:
 	_lamps = [_point(model, "lamp_l", Vector3(-0.65, 0.66, -2.15)), _point(model, "lamp_r", Vector3(0.65, 0.66, -2.15))]
 	_hood = _point(model, "hood", Vector3(0.0, 0.8, -1.4))
 	_tail_z = box.end.z
+	if bool(_look.police) and body_name != "devriye":
+		_light_bar(low, box)
 	model.free()
 	_build_driver(low, suffix)
 
@@ -813,7 +837,7 @@ func _build_driver(parent: Node3D, suffix: String) -> void:
 
 func _apply_look() -> void:
 	set_paint(_look.paint)
-	_paint.set_shader_parameter("stripe", 0 if _body_name == "devriye" else clampi(int(_look.stripe), 0, 5))
+	_paint.set_shader_parameter("stripe", 0 if _body_name == "devriye" or bool(_look.police) else clampi(int(_look.stripe), 0, 5))
 	_paint.set_shader_parameter("damage", _damage)
 	var helmet: Color = _look.helmet
 	var accent := Color(0.75, 0.05, 0.04) if helmet.s < 0.35 or helmet.h > 0.12 and helmet.h < 0.9 else Color(0.92, 0.93, 0.95)

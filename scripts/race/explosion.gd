@@ -29,9 +29,14 @@ func _ready() -> void:
 	var smoke := _burst("smoke", 10 if lots else 5, 3.0, 1.2, Vector2(1.0, 2.5), 2.0, Vector2(1.8, 3.8), -0.8, false)
 	smoke.emitting = true
 	get_tree().create_timer(LIFE - 3.2, false).timeout.connect(func() -> void:
-		fire.emitting = false
-		smoke.emitting = false)
-	get_tree().create_timer(LIFE, false).timeout.connect(queue_free)
+		# the scene may be gone already (back to the menu)
+		if is_instance_valid(fire):
+			fire.emitting = false
+		if is_instance_valid(smoke):
+			smoke.emitting = false)
+	get_tree().create_timer(LIFE, false).timeout.connect(func() -> void:
+		if is_instance_valid(self):
+			queue_free())
 
 func _burst(kind: String, amount: int, life: float, spread: float, speed: Vector2, size: float, size_range: Vector2,
 		gravity: float, once: bool) -> CPUParticles3D:

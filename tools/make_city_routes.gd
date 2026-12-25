@@ -18,6 +18,10 @@ const ROUTES := [
 		"way": [Vector2(470, -300), Vector2(470, 420), Vector2(1000, 420), Vector2(1000, -300)]},
 	{"id": "sehir_kadikoy", "title": "Kadıköy Turu", "place": "Kadıköy", "tod": "aksam",
 		"way": [Vector2(520, 700), Vector2(520, 1150), Vector2(1100, 1150), Vector2(1100, 700)]},
+	{"id": "sehir_otoyol", "title": "Kuzey Otoyolu", "place": "Sarıyer · Esenler", "tod": "gunduz",
+		"way": [Vector2(-2780, -1500), Vector2(-2600, -2330), Vector2(-760, -2290), Vector2(-760, -1450), Vector2(-2200, -1300)]},
+	{"id": "sehir_marmaray", "title": "Marmaray Tüneli", "place": "Sultanahmet · Üsküdar", "tod": "gece",
+		"way": [Vector2(-420, 800), Vector2(250, 770), Vector2(950, 735), Vector2(700, -500), Vector2(-150, -560), Vector2(-500, 300)]},
 ]
 
 var m: CityMap
@@ -60,7 +64,8 @@ func _nearest(p: Vector2) -> int:
 	return best
 
 func _cost(e: int) -> float:
-	var k := {"street": 1.4, "avenue": 1.0, "coast": 0.9, "bridge": 1.0, "lowbridge": 0.8, "tunnel": 0.7}
+	var k := {"street": 1.4, "avenue": 1.0, "coast": 0.9, "bridge": 1.0, "lowbridge": 0.8, "tunnel": 0.7,
+		"road": 1.1, "highway": 0.6, "alley": 3.0, "trench": 0.7}
 	return m.edge_len(e) * float(k[m.ekind[e]])
 
 ## Cheapest path a -> b as [nodes, edges], avoiding roads and junctions already in the lap.
@@ -145,15 +150,10 @@ func _route(r: Dictionary) -> Dictionary:
 			var pb := m.nodes[m.eb[e]]
 			var p := pa.lerp(pb, et)
 			p.y = m.height_at(e, et)
-			var hw: float = m.ehw[e] + (0.4 if m.ekind[e] in ["bridge", "tunnel", "lowbridge"] else 1.4)
+			var hw: float = m.ehw[e] + (0.4 if m.ekind[e] in CityMap.SPECIAL or m.ekind[e] in ["highway", "alley"] else 1.4)
 			pts.append([snappedf(p.x, 0.1), snappedf(p.y, 0.1), snappedf(p.z, 0.1), snappedf(hw, 0.1)])
 			kinds.append(m.ekind[e])
-			var place := CityMap.district_of(p.x, p.z)
-			match m.ekind[e]:
-				"tunnel":
-					place = "Dolmabahçe Tüneli"
-				"lowbridge":
-					place = "Galata Köprüsü" if p.x > -650.0 else "Atatürk Köprüsü"
+			var place := m.place_at(e, p)
 			places.append(place)
 	# lengths
 	var cum := [0.0]
@@ -163,7 +163,7 @@ func _route(r: Dictionary) -> Dictionary:
 		cum.append(cum[i] + Vector3(p[0], p[1], p[2]).distance_to(Vector3(q[0], q[1], q[2])))
 	var total: float = cum[-1]
 	var zone_of := func(kind: String) -> String:
-		return {"bridge": "bridge", "lowbridge": "bridge", "tunnel": "tunnel", "coast": "coast"}.get(kind, "city")
+		return {"bridge": "bridge", "lowbridge": "bridge", "tunnel": "tunnel", "trench": "tunnel", "coast": "coast", "highway": "coast"}.get(kind, "city")
 	var zones := _intervals(kinds.map(zone_of), cum, total)
 	var districts := _intervals(places, cum, total)
 	var bottles := []
@@ -174,7 +174,7 @@ func _route(r: Dictionary) -> Dictionary:
 		side = -side
 		s += 170.0
 	var km := total / 1000.0
-	var laps := 3 if km < 1.9 else 2
+	var laps := 3 if km < 1.9 else (2 if km < 4.5 else 1)
 	return {"id": r.id, "title": r.title, "place": r.place, "theme": "istanbul_gunduz", "laps": laps, "weather": "acik", "tod": r.tod,
 		"city": true, "points": pts, "zones": zones, "districts": districts, "bottles": bottles, "ramps": [],
 		"junctions": nodes, "edges": edges, "km": km}

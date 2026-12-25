@@ -101,7 +101,7 @@ static func clean_opts(d: Dictionary) -> Dictionary:
 	var o := {}
 	var def := TrackDefs.get_def(str(d.get("track", "bogaz")))
 	o["track"] = def.id
-	o["mode"] = "eleme" if d.get("mode") == "eleme" else "klasik"
+	o["mode"] = d.get("mode") if d.get("mode") in ["eleme", "sehir"] else "klasik"
 	o["laps"] = clampi(int(d.get("laps", 2)), 1, 5)
 	o["rivals"] = 3
 	o["level"] = clampi(int(d.get("level", 1)), 0, 2)

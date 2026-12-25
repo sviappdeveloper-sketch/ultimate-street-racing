@@ -167,3 +167,15 @@ func flash_cam(i: int) -> void:
 		c[1].visible = false
 		c[2].visible = false)
 	c[3] = tw
+
+## Spike strips and barriers placed by world transform, for the open city (no track frame).
+func place_xf(kind: String, xfs: Array) -> void:
+	var pool: Array[MeshInstance3D] = _strips if kind == "strip" else _blocks
+	var mesh_of: Callable = _strip_mesh if kind == "strip" else _block_mesh
+	for i in xfs.size():
+		if i >= pool.size():
+			pool.append(_instance(mesh_of.call(i % 2)))
+		pool[i].transform = xfs[i]
+		pool[i].visible = true
+	for i in range(xfs.size(), pool.size()):
+		pool[i].visible = false

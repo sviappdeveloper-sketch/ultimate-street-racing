@@ -433,6 +433,8 @@ func _player(slot: int) -> Dictionary:
 ## Why the host cannot start yet, or "" when the race can start.
 func start_blocker() -> String:
 	var r := _room()
+	if str(r.get("phase", "lobby")) == "roaming":
+		return "Arkadaşların hâlâ şehirde dolaşıyor."
 	var humans := 0
 	for p in r.get("players", []):
 		if p.get("bot", false):
@@ -458,8 +460,9 @@ func _refresh_lobby() -> void:
 		return
 	_form.set_values(opts, not host)
 	if _track_btn:
-		_track_btn.text = "PİST:  %s" % TrackDefs.get_def(str(opts.get("track", "bogaz"))).title
-		_track_btn.disabled = not host
+		var city := str(opts.get("mode", "")) == "sehir"
+		_track_btn.text = "HARİTA:  Açık İstanbul" if city else "PİST:  %s" % TrackDefs.get_def(str(opts.get("track", "bogaz"))).title
+		_track_btn.disabled = not host or city
 	_ready_btn.visible = not host
 	_start_btn.visible = host
 	var mine: bool = _me().get("ready", false)
@@ -582,8 +585,8 @@ func _paint_side(c: Control) -> void:
 	UiTheme.slab(c, Rect2(0, 0, c.size.x, c.size.y), UiTheme.PANEL, 0.08)
 	UiTheme.text(c, Vector2(34, 56), UiTheme.upper(str(RaceSetup.MODE_NAMES.get(mode, mode))), 46, UiTheme.ACCENT, UiTheme.font(true, true))
 	var lines := [
-		["PİST", str(TrackDefs.get_def(str(o.get("track", "bogaz"))).title)],
-		["TUR", "Eleme sonuna kadar" if mode == "eleme" else str(o.get("laps", 2))],
+		["PİST", "Açık İstanbul" if mode == "sehir" else str(TrackDefs.get_def(str(o.get("track", "bogaz"))).title)],
+		["TUR", "Yok, serbest" if mode == "sehir" else ("Eleme sonuna kadar" if mode == "eleme" else str(o.get("laps", 2)))],
 		["HAVA", "%s, %s" % [RaceSetup.WEATHER_NAMES.get(o.get("weather", "acik"), ""), str(RaceSetup.TOD_NAMES.get(o.get("tod", "aksam"), ""))]],
 		["DEVİRME", "Açık" if o.get("knock", true) else "Kapalı"],
 	]

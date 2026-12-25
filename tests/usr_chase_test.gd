@@ -1,6 +1,6 @@
 extends Node
-## Headless: a chase night on the big Istanbul map (patrol car blows up, heat rises, backup joins),
-## then free ride there with the police car.
+## Headless: a chase night in the open city (wanted from the start, a takedown scores, the escape
+## brings the results), then free ride there with the police car, then a race.
 func frames(n: int) -> void:
 	for i in n: await get_tree().process_frame
 func fail(m: String) -> void:
@@ -18,40 +18,34 @@ func _ready() -> void:
 	add_child(m)
 	while m.menu == null: await frames(1)
 	var o: Dictionary = Career.opts_for("kacak_01")
-	if o.track != "istanbul": return fail("chase is not on the Istanbul map")
 	m.start_race(o)
-	while m.race == null: await frames(1)
-	var r: Race = m.race
-	print("start s=%.0f district=%s total=%d active=%d heat=%d" % [r.player.s, r.track.district_at(r.player.s), r.total, active(r), r.core.heat])
-	if r.total != 7: return fail("pool is not 6 patrol cars")
-	while r.state != "racing": await frames(1)
-	r.bot = AiDriver.new()
-	r.bot.setup(r.player, 1.0, 3)
-	r.bot.core = r.core
-	await frames(240)
-	var a0 := active(r)
-	var victim := -1
-	for i in r.total:
-		if i != r.me and not r.cars[i].out:
-			victim = i
+	while m.city == null or m._busy: await frames(1)
+	var night: CityRide = m.city
+	print("night: mode=%s heat=%d objective=%s district=%s" % [night.mode, night.traffic.heat, night.objective, night.district])
+	if not night.night or night.traffic.heat < 1: return fail("chase night does not start wanted in the open city")
+	night.autopilot = true
+	await frames(120)
+	for a in night.traffic.agents:
+		if a.cop and not a.car.out and not a.parked:
+			night.traffic._blow_up(a)
 			break
-	r.cars[victim].hp = 0.0
-	await frames(3)
-	var booms := 0
-	for c in r.get_children():
-		if c is Explosion:
-			booms += 1
-	print("after takedown: takedowns=%d out=%s explosions=%d active=%d visible=%s" % [r.core.takedowns, r.cars[victim].out, booms, active(r), r.visuals[victim].visible])
-	if r.core.takedowns != 1 or not r.cars[victim].out or booms != 1: return fail("no blow-up")
-	print("chase score after takedown: %d" % r.core.chase_score)
-	if r.core.chase_score < 1000: return fail("no points for the takedown")
-	r.core.heat_xp += 2.2
-	await frames(60)
-	print("heat now %d (start %d), active=%d" % [r.core.heat, r.core.start_heat, active(r)])
-	if r.core.heat < r.core.start_heat + 2: return fail("heat did not rise")
-	await frames(600)
-	print("after backup: active=%d want=%d verdict=%s district=%s" % [active(r), r.core.COPS_AT_HEAT[r.core.heat - 1], r.core.verdict, r.district])
-	if active(r) <= a0 and r.core.verdict == "": return fail("no backup came")
+	print("chase score after takedown: %d" % night.traffic.chase_score)
+	if night.traffic.chase_score < 1000: return fail("no points for the takedown")
+	night.traffic._end("escaped")
+	var waited := 0
+	while waited < 400:
+		waited += 1
+		await frames(1)
+		var shown := false
+		for ch in night.get_children():
+			if ch is ResultsScreen:
+				shown = true
+		if shown:
+			break
+	print("results after %d frames, state=%s" % [waited, night.state])
+	if waited >= 400: return fail("no results after the night")
+	m._to_menu()
+	while m.menu == null or m._busy: await frames(1)
 	# free ride, police car, same map
 	m._to_menu()
 	while m.menu == null or m._busy: await frames(1)

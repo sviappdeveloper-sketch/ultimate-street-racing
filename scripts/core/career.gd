@@ -119,6 +119,11 @@ func opts_for(id: String) -> Dictionary:
 		o["track"] = "istanbul"     # every chase night runs on the big Istanbul map
 		o["traffic"] = true
 		o["laps"] = 5
+		if e.side == "kacak":
+			# the fugitive's nights run in the open city
+			o["city"] = true
+			o["goal"] = str(e.get("goal", "kac"))
+			o["goal_n"] = int(e.get("goal_n", 0))
 	else:
 		o["event"] = id
 	if o.mode in ["kacak", "polis"]:
@@ -130,6 +135,15 @@ func opts_for(id: String) -> Dictionary:
 	o["title"] = e.get("title", "")
 	o["skills"] = true
 	return o
+
+## What a fugitive's night in the open city asks for, in words.
+func kacak_goal_text(goal: String, n: int) -> String:
+	match goal:
+		"odul":
+			return "%s kelle ödülüyle kaç" % UiTheme.num(float(n))
+		"patlat":
+			return "%d polis patlat ve kaç" % n if n > 1 else "Bir polis patlat ve kaç"
+	return "Polisi atlat ve kaç"
 
 ## Skill of the story rivals: careful at first, merciless at the end.
 func rival_skill(id: String) -> float:

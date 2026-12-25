@@ -8,6 +8,7 @@ const RANGE := 260.0          # metres from the centre to the edge
 var map: CityMap
 var car: CarSim
 var traffic: CityTraffic
+var friends: Callable          # online: the other players in the city
 var _clock := 0.0
 
 func _ready() -> void:
@@ -64,6 +65,25 @@ func _draw() -> void:
 				elif kind == "tunnel":
 					col = Color(0.75, 0.65, 1.0, 0.95)
 				draw_line(clip[0], clip[1], col, w, true)
+	# the police search area while the chase cools down, and the helicopter
+	if traffic:
+		var sc: Array = traffic.search_circle()
+		if not sc.is_empty():
+			var sp: Vector3 = sc[0]
+			var sv := c + (Vector2(sp.x, sp.z) - at).rotated(rot) * k
+			var sr: float = float(sc[1]) * k
+			for i in 48:
+				var q0 := sv + Vector2.RIGHT.rotated(TAU * i / 48.0) * sr
+				var q1 := sv + Vector2.RIGHT.rotated(TAU * (i + 1) / 48.0) * sr
+				var cl: Variant = _clip(q0, q1, c, r - 4.0)
+				if cl != null:
+					draw_line(cl[0], cl[1], Color(1.0, 0.2, 0.15, 0.9), 3.0, true)
+		var hp: Variant = traffic.heli_pos()
+		if hp != null:
+			var hv := ((Vector2((hp as Vector3).x, (hp as Vector3).z) - at).rotated(rot) * k).limit_length(r - 12.0)
+			draw_circle(c + hv, 8.0, Color(0.05, 0.06, 0.1, 0.9))
+			draw_line(c + hv - Vector2(7, 0), c + hv + Vector2(7, 0), Color(1, 0.3, 0.2), 2.0)
+			draw_line(c + hv - Vector2(0, 7), c + hv + Vector2(0, 7), Color(1, 0.3, 0.2), 2.0)
 	# cars around: patrol cars stand out, blinking while they chase
 	if traffic:
 		for d: Array in traffic.dots():
@@ -72,6 +92,13 @@ func _draw() -> void:
 			if v.length() > r - 8.0:
 				continue
 			draw_circle(c + v, 6.0 if d[2] else 3.5, d[1])
+	# friends driving in the same city, online
+	if friends.is_valid():
+		for d: Array in friends.call():
+			var p: Vector3 = d[0]
+			var v := ((Vector2(p.x, p.z) - at).rotated(rot) * k).limit_length(r - 10.0)
+			draw_circle(c + v, 8.0, Color(0.04, 0.05, 0.09))
+			draw_circle(c + v, 6.0, d[1])
 	# north marker
 	var north := c + Vector2(0, -(r - 14.0)).rotated(rot)
 	draw_circle(north, 11.0, Color(0.035, 0.047, 0.085, 0.9))

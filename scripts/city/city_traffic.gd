@@ -1,14 +1,21 @@
 class_name CityTraffic
 extends Node3D
 ## Life in the open city: traffic in its lane on every street, patrol cars, and a police chase
-## when the player rams a patrol car or races past one. Heat rises with time and takedowns,
-## backup comes, the player is caught when boxed in, or escapes by getting far away.
+## when the player rams a patrol car or races past one. Heat 1..5 rises with time and takedowns:
+## more and faster cars, heavy units from 4, roadblocks from 2 with spike strips from 3, a
+## helicopter from 4. Out of sight the chase cools down: the police search the last place they
+## saw the player, hiding (tunnel, under a bridge, a quiet side street) cools it down faster.
+## The bounty grows while the chase lasts and is banked on escape, lost when caught.
 
 const TRAFFIC := 22
 const PATROLS := 3
 const COPS_AT_HEAT := [2, 3, 4, 5, 6]
 const NEAR := 290.0             # agents live within this radius of the player
 const BACKUP_DELAY := 6.0
+const SIGHT := [120.0, 130.0, 140.0, 150.0, 160.0]   # how far the police see, per heat
+const COOL_TIME := [10.0, 13.0, 16.0, 19.0, 22.0]    # seconds out of sight to get away
+const LOSE_AFTER := 2.5                              # out of sight this long: they lost you
+const BLOCK_EVERY := [0.0, 26.0, 22.0, 19.0, 16.0]   # roadblock interval per heat (none at 1)
 
 class Agent:
 	var car: CityCar
@@ -25,6 +32,10 @@ class Agent:
 	var out_until := -1.0       # blown up: back at this time
 	var inp := CarInput.new()
 	var odo := 0.0
+	var parked := false         # part of a roadblock
+	var heavy := false          # heavy unit, from heat 4
+	var searching := false      # reached the last sighting, now combing the streets
+	var block_id := -1
 
 var map: CityMap
 var player: CityCar
@@ -45,6 +56,24 @@ var _dist := PackedFloat32Array() # Dijkstra distance to the player, per junctio
 var _dist_t := 0.0
 var _time := 0.0
 var _backup_t := 0.0
+var max_heat := 5
+var phase := ""                 # "", "pursuit" or "cooldown"
+var last_seen := Vector3.ZERO
+var lost_t := 0.0
+var pursuit_t := 0.0            # length of the running chase
+var hidden := false
+var heli_sees := false
+var blocks_passed := 0
+var spikes_hit := 0
+var goal_ok: Callable           # chase nights: escape is held back until the goal is met
+var triggers := true            # off once a chase night is over: no new chase
+var _bounty_acc := 0.0
+var _block_t := 0.0
+var _blocks: Array = []         # {at: Vector3, dir: Vector3, right: Vector3, hw, strips: Array, born, side}
+var _props: Node3D              # spike strip meshes
+var heli: CityHeli
+var _covers: Array = []         # [a2, b2, edge] of every raised deck, to hide under
+var _last_summary := {}
 
 func setup(m: CityMap, p: CityCar, r: Node) -> void:
 	map = m
@@ -57,12 +86,39 @@ func setup(m: CityMap, p: CityCar, r: Node) -> void:
 		agents.append(_make(true))
 	for a in agents:
 		_spawn(a, 40.0, NEAR * 0.85)
+	var w: Variant = r.get("world")
+	if w != null:
+		var ex := preload("res://scripts/track/race_props.gd").new()
+		add_child(ex)
+		ex.setup(w)
+		_props = ex
+	heli = CityHeli.new()
+	add_child(heli)
+	for e in map.ea.size():
+		if map.edead[e] == 0 and map.ekind[e] in ["bridge", "lowbridge"]:
+			_covers.append([Vector2(map.nodes[map.ea[e]].x, map.nodes[map.ea[e]].z), Vector2(map.nodes[map.eb[e]].x, map.nodes[map.eb[e]].z), e])
 
-func _make(cop: bool) -> Agent:
+## Chase nights start with the police already on the player's tail.
+func start_chase(level: int, top := 5) -> void:
+	max_heat = clampi(top, 1, 5)
+	_wanted("ARANIYORSUN!")
+	heat = clampi(level, 1, max_heat)
+	heat_xp = heat - 1.0
+
+func _make(cop: bool, heavy := false) -> Agent:
 	var a := Agent.new()
 	a.cop = cop
+	a.heavy = heavy
 	a.car = CityCar.new()
 	var st := Game.car_stats("devriye") if cop else Game.car_stats("poyraz")
+	if cop and heat > 1:
+		# faster units as the heat rises
+		var k := 1.0 + 0.035 * (heat - 1)
+		st.top_kmh *= k
+		st.accel *= k
+	if heavy:
+		st.accel *= 1.08
+		st.grip *= 1.1
 	a.car.setup_city(st, map)
 	a.car.frozen = false
 	a.car.knock = false
@@ -70,7 +126,7 @@ func _make(cop: bool) -> Agent:
 	if cop:
 		var v := CarVisual.new()
 		add_child(v)
-		v.call("setup_car", {"body": "devriye", "paint": Color(0.02, 0.05, 0.25), "rim": 0, "stripe": 0, "wing": 0, "helmet": Color(0.9, 0.92, 0.95), "police": true}, false)
+		v.call("setup_car", {"body": "devriye", "police_body": "yagiz" if heavy else "devriye", "paint": Color(0.02, 0.05, 0.25), "rim": 0, "stripe": 0, "wing": 0, "helmet": Color(0.9, 0.92, 0.95), "police": true}, false)
 		v.set_headlights(true)
 		if v.has_method("set_siren"):
 			v.set_siren(false)
@@ -134,19 +190,37 @@ func step(dt: float) -> void:
 		_dist_t -= dt
 		if _dist_t <= 0.0:
 			_dist_t = 0.7
-			_route_field()
-	for a in agents:
+			if phase == "cooldown":
+				var q := map.locate(last_seen.x, last_seen.y, last_seen.z, 30.0)
+				_route_field(last_seen, int(q[0]))
+			else:
+				_route_field(player.pos, player.edge)
+	for i in range(agents.size() - 1, -1, -1):
+		var a := agents[i]
 		if a.car.out:
+			if a.parked:
+				a.vis.queue_free()
+				agents.remove_at(i)
+				continue
 			if a.out_until >= 0.0 and _time >= a.out_until:
 				a.out_until = -1.0
 				_spawn(a, 180.0, 320.0)
 				if heat > 0 and a.cop:
 					a.chasing = true
+					a.searching = false
 			continue
-		_drive(a, dt)
+		if a.parked:
+			a.inp.throttle = 0.0
+			a.inp.steer = 0.0
+			a.inp.brake = 1.0
+			a.inp.nitro = false
+		else:
+			_drive(a, dt)
 		a.car.step(a.inp, dt)
 		a.prev_xf = a.curr_xf
 		a.curr_xf = _pose(a.car)
+		if a.parked:
+			continue
 		# far away and not chasing: reappear somewhere near the player
 		var d := Vector2(a.car.pos.x - player.pos.x, a.car.pos.z - player.pos.z).length()
 		if d > NEAR * 1.1 and not a.chasing:
@@ -155,6 +229,8 @@ func step(dt: float) -> void:
 			_spawn(a, 200.0, 320.0)
 	_contacts()
 	_chase(dt)
+	_roadblocks(dt)
+	_spike_check()
 
 func _next_node(a: Agent) -> int:
 	var opts := []
@@ -165,7 +241,7 @@ func _next_node(a: Agent) -> int:
 		opts.append(o)
 	if opts.is_empty():
 		return a.prev
-	if a.chasing and not _dist.is_empty():
+	if a.chasing and not a.searching and not _dist.is_empty():
 		var best: int = opts[0]
 		for o: int in opts:
 			if _dist[o] < _dist[best]:
@@ -205,14 +281,19 @@ func _drive(a: Agent, dt: float) -> void:
 	var aim := from + dir * minf(look, L) + right * a.lane
 	var want_speed := a.speed
 	var near_player := Vector2(player.pos.x - c.pos.x, player.pos.z - c.pos.z)
-	if a.chasing:
-		want_speed = maxf(player.vel.length() * 1.08 + 4.0, 30.0)
+	if a.chasing and phase == "cooldown":
+		# combing the area of the last sighting
+		want_speed = 22.0 + 2.0 * heat
+		if not a.searching and c.pos.distance_to(last_seen) < 45.0:
+			a.searching = true
+	elif a.chasing:
+		want_speed = maxf(player.vel.length() * 1.08 + 4.0, 30.0) * (1.0 + 0.03 * heat)
 		if near_player.length() < 70.0 and absf(player.pos.y - c.pos.y) < 4.0:
 			aim = player.pos + player.vel * 0.35
 			want_speed = player.vel.length() + 12.0
 	# slow for the turn at the junction ahead
 	var to_node := Vector2(target.x - c.pos.x, target.z - c.pos.z).length()
-	if not a.chasing or near_player.length() > 70.0:
+	if not a.chasing or near_player.length() > 70.0 or phase == "cooldown":
 		var turn := 0.0
 		var after := -1
 		for o: int in map.adj[a.node]:
@@ -284,12 +365,23 @@ func _cop_near(p: Vector3, r: float) -> bool:
 	return false
 
 func _wanted(why: String) -> void:
+	if not triggers:
+		return
 	heat = 1
 	heat_xp = 0.0
 	bust = 0.0
 	escape = 0.0
 	chase_score = 0
 	_dist_t = 0.0
+	phase = "pursuit"
+	last_seen = player.pos
+	lost_t = 0.0
+	pursuit_t = 0.0
+	takedowns = 0
+	blocks_passed = 0
+	spikes_hit = 0
+	_bounty_acc = 0.0
+	_block_t = _time + 12.0
 	for a in agents:
 		if a.cop:
 			a.chasing = true
@@ -304,8 +396,8 @@ func _ram(a: Agent, rel: float) -> void:
 		chase_score += pts
 		ride.call("on_chase", "points", str(pts))
 	if player.shield_t <= 0.0:
-		player.hp = maxf(0.05, player.hp - (1.0 - player.armor) * d * 0.32 * [1.0, 0.56, 0.38, 0.2, 0.14][heat - 1])
-	a.car.hp = maxf(0.0, a.car.hp - d * (1.6 if player.nitro_level >= 2 else 0.6))
+		player.hp = maxf(0.05, player.hp - (1.0 - player.armor) * d * 0.32 * [1.0, 0.56, 0.38, 0.2, 0.14][heat - 1] * (1.6 if a.heavy else 1.0))
+	a.car.hp = maxf(0.0, a.car.hp - d * (1.6 if player.nitro_level >= 2 else 0.6) * (0.5 if a.heavy else 1.0) * (1.8 if a.parked else 1.0))
 	if a.car.hp <= 0.0:
 		_blow_up(a)
 
@@ -322,7 +414,7 @@ func _blow_up(a: Agent) -> void:
 	_siren(a, false)
 	a.vis.visible = false
 	a.vis.global_position = Vector3(0, -5000, 0)
-	a.out_until = _time + BACKUP_DELAY
+	a.out_until = -1.0 if a.parked else _time + BACKUP_DELAY
 
 func _siren(a: Agent, on: bool) -> void:
 	if a.vis.has_method("set_siren"):
@@ -333,85 +425,315 @@ func _siren(a: Agent, on: bool) -> void:
 func _chase(dt: float) -> void:
 	if heat == 0:
 		return
-	heat_xp += dt / 45.0
-	var h := clampi(1 + int(heat_xp), 1, 5)
-	if h != heat:
+	pursuit_t += dt
+	# who can see the player
+	hidden = _under_cover()
+	var nearest := 1.0e9
+	var seen := false
+	for a in agents:
+		if a.cop and not a.car.out and (a.chasing or a.parked):
+			var d := a.car.pos.distance_to(player.pos)
+			if a.chasing:
+				nearest = minf(nearest, d)
+			if d < SIGHT[heat - 1] * (0.55 if hidden else 1.0) and absf(a.car.pos.y - player.pos.y) < 9.0:
+				seen = true
+	heli_sees = heli != null and heli.active and not hidden
+	if heli:
+		heli.sees = heli_sees
+	seen = seen or heli_sees
+	if seen:
+		last_seen = player.pos
+		lost_t = 0.0
+		if phase == "cooldown":
+			phase = "pursuit"
+			for a in agents:
+				a.searching = false
+			ride.call("on_chase", "spotted", "")
+	else:
+		lost_t += dt
+		if phase == "pursuit" and lost_t > LOSE_AFTER:
+			phase = "cooldown"
+			_dist_t = 0.0
+			ride.call("on_chase", "cooldown", "")
+	if phase == "pursuit":
+		heat_xp += dt / 45.0
+		_bounty_acc += dt * 10.0 * heat
+		if _bounty_acc >= 10.0:
+			var add := int(_bounty_acc / 10.0) * 10
+			chase_score += add
+			_bounty_acc -= add
+	var h := clampi(1 + int(heat_xp), 1, max_heat)
+	if h > heat:
 		heat = h
 		ride.call("on_chase", "heat", str(heat))
-	# backup: more patrol cars as the heat rises
+		if heat >= 4 and heli and not heli.active:
+			heli.arrive(player.pos)
+			ride.call("on_chase", "heli", "")
+	# backup: more patrol cars as the heat rises, heavy units from heat 4
 	var cops := 0
+	var heavies := 0
 	for a in agents:
-		if a.cop and (not a.car.out or a.out_until >= 0.0):
+		if a.cop and not a.parked and (not a.car.out or a.out_until >= 0.0):
 			cops += 1
-	if cops < COPS_AT_HEAT[heat - 1] and _time >= _backup_t:
+			heavies += int(a.heavy)
+	if phase == "pursuit" and cops < COPS_AT_HEAT[heat - 1] and _time >= _backup_t:
 		_backup_t = _time + 3.0
-		var a := _make(true)
+		var heavy := heat >= 4 and heavies < heat - 2
+		var a := _make(true, heavy)
 		agents.append(a)
 		_spawn(a, 200.0, 330.0)
 		a.chasing = true
 		_siren(a, true)
-		ride.call("on_chase", "backup", "")
-	# caught when boxed in, free when far from every patrol car
-	var nearest := 1.0e9
-	for a in agents:
-		if a.cop and not a.car.out and a.chasing:
-			nearest = minf(nearest, a.car.pos.distance_to(player.pos))
+		ride.call("on_chase", "backup", "heavy" if heavy else "")
+	# caught when boxed in
 	var slow := player.vel.length() < 9.0
 	if nearest < 10.0 and slow:
 		bust = minf(1.0, bust + dt / 2.6)
 	else:
 		bust = maxf(0.0, bust - dt / 3.0)
-	if nearest > 150.0:
-		escape = minf(1.0, escape + dt / 12.0)
+	# out of sight the chase cools down, faster when hidden or far from the search area
+	if phase == "cooldown":
+		var k := 1.0
+		if hidden:
+			k = 2.0
+		elif player.pos.distance_to(last_seen) > search_radius():
+			k = 1.5
+		escape = minf(1.0, escape + dt * k / COOL_TIME[heat - 1])
 	else:
-		escape = maxf(0.0, escape - dt / 4.0)
+		escape = maxf(0.0, escape - dt / 3.0)
+	if goal_ok.is_valid() and not goal_ok.call():
+		escape = minf(escape, 0.9)
 	if bust >= 1.0:
 		_end("caught")
 	elif escape >= 1.0:
 		_end("escaped")
+
+## How far the police comb around the last sighting.
+func search_radius() -> float:
+	return 150.0 + 30.0 * heat
+
+## In a tunnel, under a bridge deck, or parked still in a narrow side street.
+func _under_cover() -> bool:
+	var e := player.edge
+	if e >= 0:
+		if map.ekind[e] == "tunnel":
+			return true
+		if map.ekind[e] in ["street", "alley"] and player.vel.length() < 4.0:
+			return true
+	var p := Vector2(player.pos.x, player.pos.z)
+	for c: Array in _covers:
+		var a2: Vector2 = c[0]
+		var b2: Vector2 = c[1]
+		var ab := b2 - a2
+		var t := clampf((p - a2).dot(ab) / maxf(ab.length_squared(), 1.0), 0.0, 1.0)
+		if p.distance_to(a2 + ab * t) < map.ehw[c[2]] + 2.0 and map.height_at(c[2], t) - player.pos.y > 4.5:
+			return true
+	return false
 
 func _end(how: String) -> void:
 	var bonus := 0
 	if how == "escaped":
 		bonus = 500 * heat
 		banked += chase_score + bonus
+	_last_summary = {"how": how, "bounty": chase_score + bonus, "heat": heat, "time": pursuit_t, "takedowns": takedowns,
+		"blocks": blocks_passed, "spikes": spikes_hit}
 	ride.call("on_chase", how, str(chase_score + bonus))
 	heat = 0
 	heat_xp = 0.0
 	bust = 0.0
 	escape = 0.0
 	chase_score = 0
+	phase = ""
 	_dist = PackedFloat32Array()
-	var extra := 0
+	if heli:
+		heli.leave()
+	_clear_blocks()
 	for a in agents:
 		if a.cop:
 			a.chasing = false
+			a.searching = false
 			_siren(a, false)
-			extra += 1
 	# backup cars go home: keep the usual patrols only
 	var kept := 0
 	for i in range(agents.size() - 1, -1, -1):
 		var a := agents[i]
 		if a.cop:
 			kept += 1
-			if kept > PATROLS:
+			if kept > PATROLS or a.heavy:
 				a.vis.queue_free()
 				agents.remove_at(i)
 	player.hp = 1.0
 
+func summary() -> Dictionary:
+	return _last_summary
+
+# ---------------------------------------------------------------- roadblocks and spike strips
+
+func _roadblocks(dt: float) -> void:
+	if heat < 2 or phase != "pursuit":
+		return
+	# passing a block: a bonus once the player is through it
+	for b: Dictionary in _blocks:
+		var rel := player.pos - (b.at as Vector3)
+		var along := rel.dot(b.dir)
+		if not b.passed and along > 3.0 and absf(rel.dot(b.right)) < float(b.hw) + 3.0 and absf(rel.y) < 5.0:
+			b.passed = true
+			blocks_passed += 1
+			var pts := 500 * heat
+			chase_score += pts
+			ride.call("on_chase", "block_passed", str(pts))
+	# old or left-behind blocks go away
+	for i in range(_blocks.size() - 1, -1, -1):
+		var b: Dictionary = _blocks[i]
+		var along := (player.pos - (b.at as Vector3)).dot(b.dir)
+		if _time - float(b.born) > 45.0 or along > 160.0 or player.pos.distance_to(b.at) > 420.0:
+			_remove_block(i)
+	if _time >= _block_t and _blocks.size() < 2:
+		# no good road ahead right now: try again in a moment
+		_block_t = _time + (BLOCK_EVERY[heat - 1] if _place_block() else 1.0)
+
+## Find the road the player is heading down and block it 150-300 m ahead.
+func _place_block() -> bool:
+	var e := player.edge
+	if e < 0 or player.vel.length() < 8.0:
+		return false
+	var v := Vector3(player.vel.x, 0, player.vel.z).normalized()
+	var a_n := map.ea[e]
+	var b_n := map.eb[e]
+	var to_b := (map.nodes[b_n] - map.nodes[a_n])
+	to_b.y = 0.0
+	var prev := a_n if to_b.normalized().dot(v) > 0.0 else b_n
+	var node := b_n if prev == a_n else a_n
+	var dist := Vector2(map.nodes[node].x - player.pos.x, map.nodes[node].z - player.pos.z).length()
+	var dir := v
+	for k in 8:
+		# keep going the straightest way
+		var best := -1
+		var best_dot := -2.0
+		for f: int in map.adj[node]:
+			var o := map.eb[f] if map.ea[f] == node else map.ea[f]
+			if o == prev:
+				continue
+			var d := map.nodes[o] - map.nodes[node]
+			d.y = 0.0
+			var dd := d.normalized().dot(dir)
+			if dd > best_dot:
+				best_dot = dd
+				best = o
+		if best < 0 or best_dot < 0.3:
+			return false
+		var f_e := _edge_between(node, best)
+		var seg := map.nodes[best] - map.nodes[node]
+		seg.y = 0.0
+		var L := seg.length()
+		dir = seg / maxf(L, 0.01)
+		if dist + L > 150.0 and map.ekind[f_e] in ["street", "avenue", "coast", "highway"] and L > 60.0:
+			var at_d := clampf(150.0 - dist, 30.0, L - 25.0)
+			_build_block(f_e, node, at_d, dir)
+			return true
+		dist += L
+		prev = node
+		node = best
+		if dist > 300.0:
+			return false
+	return false
+
+func _build_block(e: int, from_node: int, at_d: float, dir: Vector3) -> void:
+	var hw: float = map.ehw[e]
+	var right := Vector3(-dir.z, 0, dir.x)
+	var L := map.edge_len(e)
+	var t := at_d / L if map.ea[e] == from_node else 1.0 - at_d / L
+	var at := map.nodes[from_node] + dir * at_d
+	at.y = map.height_at(e, t)
+	var gap := 4.2 if hw < 6.5 else 5.0
+	var side: int = [-1, 0, 1][rng.randi() % 3]
+	# the cars fill the road but for one gap, on one side or in the middle
+	var gap_x: float = side * (hw - gap * 0.5 - 0.3)
+	var slots := []
+	for part: Vector2 in [Vector2(-hw - 0.5, gap_x - gap * 0.5), Vector2(gap_x + gap * 0.5, hw + 0.5)]:
+		var wdt := part.y - part.x
+		if wdt < 2.0:
+			continue
+		var m := ceili(wdt / 4.4)
+		for k in m:
+			slots.append(part.x + wdt * (k + 0.5) / m)
+	var b := {"at": at, "dir": dir, "right": right, "hw": hw, "born": _time, "passed": false, "gap": gap_x, "strips": []}
+	var id := _blocks.size()
+	for sx: float in slots:
+		var a := _make(true, heat >= 4 and rng.randf() < 0.4)
+		a.parked = true
+		a.block_id = id
+		var p := at + right * sx
+		var yaw := atan2(-right.x, -right.z) + rng.randf_range(-0.35, 0.35)
+		a.car.place_at(p, yaw)
+		a.car.vel = Vector3.ZERO
+		a.prev_xf = _pose(a.car)
+		a.curr_xf = a.prev_xf
+		a.vis.visible = true
+		if a.vis.has_method("set_siren"):
+			a.vis.set_siren(true)
+		agents.append(a)
+	if heat >= 3:
+		# spike strips across the gap, a little before the cars
+		for k in 2:
+			var c: Vector3 = at - dir * 9.0 + right * (gap_x + (k - 0.5) * 3.1)
+			b.strips.append({"at": c, "hit": false})
+	_blocks.append(b)
+	_refresh_strips()
+	ride.call("on_chase", "block", "spikes" if heat >= 3 else "")
+
+func _remove_block(i: int) -> void:
+	var b: Dictionary = _blocks[i]
+	for a in agents:
+		if a.parked and a.block_id == i:
+			a.car.out = true
+	for a in agents:
+		if a.parked and a.block_id > i:
+			a.block_id -= 1
+	_blocks.remove_at(i)
+	_refresh_strips()
+
+func _clear_blocks() -> void:
+	for i in range(_blocks.size() - 1, -1, -1):
+		_remove_block(i)
+
+func _refresh_strips() -> void:
+	if _props == null:
+		return
+	var xfs := []
+	for b: Dictionary in _blocks:
+		var dir: Vector3 = b.dir
+		var basis := Basis.looking_at(-dir, Vector3.UP)
+		for st: Dictionary in b.strips:
+			xfs.append(Transform3D(basis, st.at as Vector3))
+	_props.call("place_xf", "strip", xfs)
+
+func _spike_check() -> void:
+	if _blocks.is_empty():
+		return
+	for b: Dictionary in _blocks:
+		var dir: Vector3 = b.dir
+		var right: Vector3 = b.right
+		for st: Dictionary in b.strips:
+			var rel := player.pos - (st.at as Vector3)
+			if absf(rel.dot(dir)) < 1.2 and absf(rel.dot(right)) < 1.8 and absf(rel.y) < 2.0:
+				if player.tire_t <= 0.0:
+					player.tire_t = 6.0
+					spikes_hit += 1
+					ride.call("on_chase", "spiked", "")
+
 ## Distance from every junction to the player, along the roads (binary-heap Dijkstra).
-func _route_field() -> void:
+func _route_field(target: Vector3, e: int) -> void:
 	var n := map.nodes.size()
 	_dist.resize(n)
 	_dist.fill(1.0e9)
 	var heap: Array = []
-	var e := player.edge
 	if e < 0:
 		return
 	var pa := map.nodes[map.ea[e]]
 	var pb := map.nodes[map.eb[e]]
-	_dist[map.ea[e]] = player.pos.distance_to(pa)
-	_dist[map.eb[e]] = player.pos.distance_to(pb)
+	_dist[map.ea[e]] = target.distance_to(pa)
+	_dist[map.eb[e]] = target.distance_to(pb)
 	_push(heap, [_dist[map.ea[e]], map.ea[e]])
 	_push(heap, [_dist[map.eb[e]], map.eb[e]])
 	while not heap.is_empty():
@@ -463,6 +785,8 @@ static func _pop(h: Array) -> Array:
 # ---------------------------------------------------------------- every frame
 
 func present(dt: float) -> void:
+	if heli:
+		heli.follow(player.pos, player.vel, dt)
 	var f := Engine.get_physics_interpolation_fraction()
 	for a in agents:
 		if a.car.out:
@@ -492,7 +816,18 @@ func dots() -> Array:
 		if a.car.out:
 			continue
 		if a.cop:
-			out.append([a.car.pos, (Color(1, 0.15, 0.1) if blink else Color(0.2, 0.4, 1.0)) if a.chasing else Color(0.3, 0.5, 1.0), true])
+			out.append([a.car.pos, (Color(1, 0.15, 0.1) if blink else Color(0.2, 0.4, 1.0)) if a.chasing or a.parked else Color(0.3, 0.5, 1.0), true])
 		else:
 			out.append([a.car.pos, Color(0.75, 0.78, 0.85), false])
 	return out
+
+## The area the police comb while the chase cools down: [centre, radius], or [] when none.
+func search_circle() -> Array:
+	if phase != "cooldown":
+		return []
+	return [last_seen, search_radius()]
+
+func heli_pos() -> Variant:
+	if heli and heli.visible and heli.active:
+		return heli.global_position
+	return null

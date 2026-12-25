@@ -1,6 +1,7 @@
 class_name Room
 extends RefCounted
-## One room on the server: lobby, authoritative race, results.
+## One room on the server: lobby, authoritative race, results. In "sehir" mode there is no race:
+## everybody drives in the open city and the room passes each car's position on to the others.
 
 const SLOTS := 4
 const BOT_NAMES := ["Kaan", "Baran", "Mert", "Tolga"]
@@ -21,11 +22,13 @@ class Player:
 	var inputs := {}                  # tick -> packed input
 	var last_input := 0x7f            # neutral
 	var newest := -1
+	var roaming := false              # driving in the open city
+	var pose := []                    # [x, y, z, yaw, vx, vz, heat]
 
 var code := ""
 var server: Object        # the GameServer that owns this room
 var lan := false
-var phase := "lobby"                  # lobby | loading | racing
+var phase := "lobby"                  # lobby | loading | racing | roaming
 var host := 0
 var players: Array[Player] = []
 var opts := NetConfig.clean_opts({})
@@ -37,6 +40,7 @@ var grid: Array = []                  # car index -> {slot (-1 = bot), name, pai
 var ais: Array[AiDriver] = []
 var _load_t := 0.0
 var _first_done := -1.0
+var _pose_t := 0.0
 
 func by_slot(s: int) -> Player:
 	for p in players:
@@ -73,6 +77,9 @@ func humans_connected() -> int:
 	return n
 
 func remove(p: Player) -> void:
+	if phase == "roaming":
+		p.roaming = false
+		broadcast({"t": "gone_roam", "s": p.slot})
 	if phase == "racing" or phase == "loading":
 		p.left = true          # the bot keeps driving the car to the end of the race
 		p.peer = null
@@ -121,6 +128,20 @@ func start(track: TrackData) -> String:
 		if p.peer != null and p.slot != host and not p.ready:
 			return "Herkes hazır olmadan yarış başlamaz."
 	var humans := players.filter(func(p: Player) -> bool: return p.peer != null)
+	if opts.mode == "sehir":
+		# driving together in the open city: only people, no race and no bots
+		if humans.size() < 2:
+			return "Şehirde birlikte dolaşmak için en az iki oyuncu gerekli."
+		grid.clear()
+		for p: Player in humans:
+			grid.append({"slot": p.slot, "name": p.name, "paint": p.paint, "look": p.look, "skill": p.skill})
+			p.roaming = true
+			p.pose = []
+		phase = "roaming"
+		_pose_t = 0.0
+		broadcast_room()
+		broadcast(start_msg())
+		return ""
 	if humans.size() < 2 and not opts.fill:
 		return "En az iki oyuncu gerekli."
 	grid.clear()
@@ -190,6 +211,9 @@ func tick(dt: float) -> void:
 				_pick_host()
 				broadcast_room()
 		return
+	if phase == "roaming":
+		_roam_tick(dt)
+		return
 	if phase == "loading":
 		_load_t += dt
 		var ok := true
@@ -202,6 +226,53 @@ func tick(dt: float) -> void:
 			broadcast_room()
 		return
 	_race_tick()
+
+## Ten times a second everybody gets everybody's position; when nobody drives any more,
+## the room goes back to the lobby.
+func _roam_tick(dt: float) -> void:
+	_pose_t += dt
+	var driving := 0
+	for p in players:
+		if p.roaming and (p.peer != null or now - p.lost_at < 25.0):
+			driving += 1
+		elif p.roaming:
+			p.roaming = false
+	if driving == 0:
+		phase = "lobby"
+		for p in players:
+			p.ready = false
+		_pick_host()
+		broadcast_room()
+		return
+	if _pose_t < 0.1:
+		return
+	_pose_t = 0.0
+	var list := []
+	for p in players:
+		if p.roaming and p.peer != null and not p.pose.is_empty():
+			list.append({"s": p.slot, "q": p.pose})
+	if not list.is_empty():
+		broadcast({"t": "poses", "l": list})
+
+## A car's position from its own phone, checked before it goes to the others.
+func on_pose(p: Player, d: Dictionary) -> void:
+	if phase != "roaming" or not p.roaming:
+		return
+	var q: Variant = d.get("q")
+	if not q is Array or (q as Array).size() != 7:
+		return
+	var out := []
+	for k in 7:
+		var v := float(q[k])
+		if is_nan(v) or is_inf(v):
+			return
+		out.append(snappedf(clampf(v, -9000.0, 9000.0), 0.01))
+	p.pose = out
+
+func back_from_city(p: Player) -> void:
+	p.roaming = false
+	p.pose = []
+	broadcast({"t": "gone_roam", "s": p.slot})
 
 func _race_tick() -> void:
 	if core.tick == NetConfig.GO_TICK:

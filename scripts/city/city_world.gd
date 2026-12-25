@@ -14,7 +14,7 @@ const LAMP_STEP := 32.0
 const BLOCK := 330.0              # mesh cell size
 const NO_LIT := Vector2(0, 0.85)
 const LIT := Vector2(2.2, 0.5)
-const SPECIAL := ["bridge", "tunnel", "lowbridge"]
+const SPECIAL := ["bridge", "tunnel", "lowbridge", "trench"]
 const Stunts := preload("res://scripts/track/stunts.gd")
 const Extras := preload("res://scripts/track/race_props.gd")
 
@@ -329,12 +329,12 @@ func _half(e: int, from_a: bool, d0: float, d1: float) -> void:
 				g.uv.push_back(q[1])
 				g.uv2.push_back(Vector2(hw, 0.0))
 				g.tg.append_array(PackedFloat32Array([right.x, right.y, right.z, 1.0]))
-	if kind in SPECIAL or raised:
+	if kind in SPECIAL or raised or kind == "highway":
 		_deck_sides(e, rows, right, hw, kind)
-	else:
+	elif kind != "alley":
 		_pavements(rows, right, hw)
-	if not tunnel:
-		_lamps_along(rows, right, hw, kind in SPECIAL or raised)
+	if not tunnel and kind != "alley" and kind != "trench":
+		_lamps_along(rows, right, hw, kind in SPECIAL or raised or kind == "highway")
 
 func _pavements(rows: Array, right: Vector3, hw: float) -> void:
 	var w := CityMap.WALK
@@ -375,6 +375,27 @@ func _deck_sides(e: int, rows: Array, right: Vector3, hw: float, kind: String) -
 	var concrete := Color(0.66, 0.65, 0.62)
 	var under := Color(0.40, 0.40, 0.42)
 	if kind == "tunnel":
+		return
+	if kind == "trench":
+		# open ramp down to a tunnel: concrete walls up to the ground on both sides
+		for r in rows.size() - 1:
+			var p0: Vector3 = rows[r][0]
+			var p1: Vector3 = rows[r + 1][0]
+			for side: float in [-1.0, 1.0]:
+				var a0 := p0 + right * side * (hw + 0.3)
+				var a1 := p1 + right * side * (hw + 0.3)
+				var t0 := Vector3(a0.x, 0.9, a0.z)
+				var t1 := Vector3(a1.x, 0.9, a1.z)
+				if side > 0.0:
+					pg.quad(a1, a0, t0, t1, concrete, NO_LIT)
+				else:
+					pg.quad(a0, a1, t1, t0, concrete, NO_LIT)
+				var o0 := t0 + right * side * 0.6
+				var o1 := t1 + right * side * 0.6
+				if side < 0.0:
+					pg.quad(t0, t1, o1, o0, concrete.lightened(0.1), NO_LIT)
+				else:
+					pg.quad(o0, o1, t1, t0, concrete.lightened(0.1), NO_LIT)
 		return
 	for r in rows.size() - 1:
 		var p0: Vector3 = rows[r][0]
@@ -497,9 +518,13 @@ func _junctions() -> void:
 # ---------------------------------------------------------------- land and sea
 
 func _terrain() -> void:
-	const STEP := 25.0
-	const EXT := 1700.0
+	const STEP := 30.0
+	const EXT := 3150.0
 	var n := int(EXT * 2.0 / STEP)
+	var trenches := []
+	for e in map.ea.size():
+		if map.ekind[e] == "trench":
+			trenches.append(e)
 	var ys := PackedFloat32Array()
 	var cols := PackedColorArray()
 	ys.resize((n + 1) * (n + 1))
@@ -511,7 +536,18 @@ func _terrain() -> void:
 			var sh := CityMap.shore(x, z)
 			var k := iz * (n + 1) + ix
 			ys[k] = -0.3 if sh > 4.0 else lerpf(-0.3, -7.0, clampf((4.0 - sh) / 16.0, 0.0, 1.0))
+			for te: int in trenches:
+				var ta := Vector2(map.nodes[map.ea[te]].x, map.nodes[map.ea[te]].z)
+				var tb := Vector2(map.nodes[map.eb[te]].x, map.nodes[map.eb[te]].z)
+				var ab := tb - ta
+				var u := clampf((Vector2(x, z) - ta).dot(ab) / ab.length_squared(), 0.0, 1.0)
+				var dd := Vector2(x, z).distance_to(ta + ab * u)
+				if dd < 40.0:
+					ys[k] = minf(ys[k], lerpf(map.height_at(te, u) - 0.5, -0.3, smoothstep(8.0, 40.0, dd)))
 			var park := _park_at(x, z)
+			# the outskirts are greener, the north is forest
+			var wild := smoothstep(CityMap.HALF, CityMap.HALF + 500.0, maxf(absf(x), absf(z)))
+			park = maxf(park, wild * (0.9 if z < -CityMap.HALF else 0.45))
 			var base := Color(0.50, 0.48, 0.44).lerp(Color(0.34, 0.44, 0.24), park)
 			if sh < 10.0:
 				base = Color(0.48, 0.46, 0.42)
@@ -545,6 +581,7 @@ func _terrain() -> void:
 			var mi := MeshInstance3D.new()
 			mi.mesh = g.mesh(mats.terrain)
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.visibility_range_end = 1400.0       # chunks are 720 m across: only the near ones are drawn
 			add_child(mi)
 
 ## Green squares: around the big mosques and on Çamlıca hill.
@@ -557,43 +594,92 @@ func _park_at(x: float, z: float) -> float:
 func _parks() -> Array:
 	return [Vector3(-330, 640, 90), Vector3(1010, -60, 160), Vector3(-760, 690, 60), Vector3(870, 830, 70)]
 
+## Water only over the sea and the strait, so a road below sea level on land stays dry.
 func _water() -> void:
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(7000, 7000)
-	pm.material = mats.water
-	var mi := MeshInstance3D.new()
-	mi.mesh = pm
-	mi.position = Vector3(0, CityMap.SEA, 0)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
+	const STEP := 60.0
+	const EXT := 3600.0
+	var n := int(EXT * 2.0 / STEP)
+	var wet := PackedByteArray()
+	wet.resize((n + 1) * (n + 1))
+	for iz in n + 1:
+		for ix in n + 1:
+			wet[iz * (n + 1) + ix] = 1 if CityMap.shore(-EXT + ix * STEP, -EXT + iz * STEP) < 8.0 else 0
+	for cz in range(0, n, 20):
+		for cx in range(0, n, 20):
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			var any := false
+			for iz in range(cz, mini(cz + 20, n)):
+				for ix in range(cx, mini(cx + 20, n)):
+					var k := iz * (n + 1) + ix
+					if wet[k] + wet[k + 1] + wet[k + n + 1] + wet[k + n + 2] == 0:
+						continue
+					any = true
+					var x0 := -EXT + ix * STEP
+					var z0 := -EXT + iz * STEP
+					var q := [Vector3(x0, 0, z0), Vector3(x0 + STEP, 0, z0), Vector3(x0 + STEP, 0, z0 + STEP), Vector3(x0, 0, z0 + STEP)]
+					for idx: int in [0, 1, 2, 0, 2, 3]:
+						st.set_normal(Vector3.UP)
+						st.add_vertex(q[idx])
+			if not any:
+				continue
+			var mi := MeshInstance3D.new()
+			mi.mesh = st.commit()
+			mi.material_override = mats.water
+			mi.position = Vector3(0, CityMap.SEA, 0)
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.visibility_range_end = 2200.0
+			add_child(mi)
+	# the open sea beyond the map to the south, and plain land out to the horizon elsewhere
+	var far := PlaneMesh.new()
+	far.size = Vector2(24000, 11800)
+	var south := MeshInstance3D.new()
+	south.mesh = far
+	south.material_override = mats.water
+	south.position = Vector3(0, CityMap.SEA - 0.03, 1150.0 + 5900.0)
+	south.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(south)
+	const LAND := 3140.0
+	var land := StandardMaterial3D.new()
+	land.albedo_color = Color(0.30, 0.38, 0.22)
+	land.roughness = 1.0
+	for r: Rect2 in [Rect2(-12000, -12000, 12000 - LAND, 13150), Rect2(LAND, -12000, 12000 - LAND, 13150), Rect2(-LAND, -12000, LAND * 2.0, 12000 - LAND)]:
+		var pm := PlaneMesh.new()
+		pm.size = r.size
+		var g := MeshInstance3D.new()
+		g.mesh = pm
+		g.material_override = land
+		g.position = Vector3(r.get_center().x, -0.32, r.get_center().y)
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(g)
 
 # ---------------------------------------------------------------- bridge and tunnel
 
 func _bridge_dress() -> void:
 	# the suspension towers and cables of Boğaziçi Köprüsü over its main span
-	var span := -1
 	for e in map.ea.size():
 		if map.ekind[e] == "bridge" and map.nodes[map.ea[e]].y > 10.0 and map.nodes[map.eb[e]].y > 10.0:
-			span = e
-	if span < 0:
-		return
+			_suspension(e)
+
+func _suspension(span: int) -> void:
 	var a := map.nodes[map.ea[span]]
 	var b := map.nodes[map.eb[span]]
 	var fwd := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
 	var right := Vector3(-fwd.z, 0, fwd.x)
 	var hw: float = map.ehw[span] + 1.6
-	var g := geo("bridge", "prop:far")
+	var g := geo("bridge%d" % span, "prop:far")
+	var deck_y := a.y
 	var steel := Color(0.82, 0.82, 0.80)
 	var L := Vector2(a.x, a.z).distance_to(Vector2(b.x, b.z))
 	var towers := [a + fwd * 40.0, b - fwd * 40.0]
-	var top := CityMap.DECK_Y + 62.0
+	var top := deck_y + 62.0
 	var yb := atan2(fwd.x, fwd.z)
 	for t: Vector3 in towers:
 		for side: float in [-1.0, 1.0]:
 			var leg := t + right * side * hw
 			var h := top - CityMap.SEA + 4.0
 			g.box(Transform3D(Basis(Vector3.UP, yb), Vector3(leg.x, CityMap.SEA - 4.0 + h * 0.5, leg.z)), Vector3(3.2, h, 4.2), steel, Vector2(0, 0.5))
-		for hgt: float in [CityMap.DECK_Y - 3.0, CityMap.DECK_Y + 30.0, top - 2.0]:
+		for hgt: float in [deck_y - 3.0, deck_y + 30.0, top - 2.0]:
 			g.box(Transform3D(Basis(Vector3.UP, yb), Vector3(t.x, hgt, t.z)), Vector3(hw * 2.0 + 2.0, 2.6, 3.0), steel, Vector2(0, 0.5))
 		# red aircraft lights
 		for side: float in [-1.0, 1.0]:
@@ -613,7 +699,7 @@ func _bridge_dress() -> void:
 			if k > 0:
 				_beam(g, prev, p, 0.55, steel)
 				# hangers down to the deck
-				var deck := Vector3(p.x, CityMap.DECK_Y + 1.2, p.z)
+				var deck := Vector3(p.x, deck_y + 1.2, p.z)
 				if p.y - deck.y > 2.0:
 					_beam(g, p, deck, 0.12, steel)
 			prev = p
@@ -621,7 +707,7 @@ func _bridge_dress() -> void:
 			var tw: Vector3 = towers[end]
 			var away := -fwd if end == 0 else fwd
 			var anchor := tw + away * 150.0 + right * side * hw
-			anchor.y = CityMap.DECK_Y - 2.0
+			anchor.y = deck_y - 2.0
 			var from := tw + right * side * hw
 			from.y = top - 1.0
 			_beam(g, from, anchor, 0.55, steel)
@@ -641,6 +727,13 @@ func _beam(g: Geo, a: Vector3, b: Vector3, th: float, col: Color) -> void:
 	var y := x.cross(z).normalized()
 	g.box(Transform3D(Basis(x, y, z), (a + b) * 0.5), Vector3(th, th, l), col, Vector2(0, 0.5))
 
+## A portal where the tunnel meets an open road; a seam where it goes on as tunnel.
+func _tunnel_goes_on(node: int) -> bool:
+	for f: int in map.adj[node]:
+		if map.ekind[f] != "tunnel":
+			return false
+	return map.adj[node].size() == 2
+
 func _tunnel_dress() -> void:
 	for e in map.ea.size():
 		if map.ekind[e] != "tunnel":
@@ -651,17 +744,21 @@ func _tunnel_dress() -> void:
 		var right := Vector3(-fwd.z, 0, fwd.x)
 		var hw: float = map.ehw[e] + 0.4
 		var L := map.edge_len(e)
-		var d0 := _jr[map.ea[e]] + 6.0
-		var d1 := L - _jr[map.eb[e]] - 6.0
+		var on_a := _tunnel_goes_on(map.ea[e])
+		var on_b := _tunnel_goes_on(map.eb[e])
+		var d0 := 0.0 if on_a else _jr[map.ea[e]] + 6.0
+		var d1 := L if on_b else L - _jr[map.eb[e]] - 6.0
 		var tg := geo(cell(a.lerp(b, 0.5)), "tunnel")
 		var pg := geo(cell(a.lerp(b, 0.5)), "prop")
 		const H := 6.2
-		var n := int((d1 - d0) / 6.0)
+		var n := maxi(1, int((d1 - d0) / 6.0))
+		var at := func(d: float) -> Vector3:
+			return a.lerp(b, d / L)
 		for k in n:
-			var p0 := a + fwd * lerpf(d0, d1, float(k) / n)
-			var p1 := a + fwd * lerpf(d0, d1, float(k + 1) / n)
 			var s0 := lerpf(d0, d1, float(k) / n)
 			var s1 := lerpf(d0, d1, float(k + 1) / n)
+			var p0: Vector3 = at.call(s0)
+			var p1: Vector3 = at.call(s1)
 			for side: float in [-1.0, 1.0]:
 				var w0 := p0 + right * side * hw
 				var w1 := p1 + right * side * hw
@@ -680,27 +777,33 @@ func _tunnel_dress() -> void:
 			for side: float in [-0.55, 0.55]:
 				var lp := p0.lerp(p1, 0.5) + right * side * hw + Vector3(0, H - 0.12, 0)
 				pg.box(Transform3D(Basis(Vector3.UP, atan2(fwd.x, fwd.z)), lp), Vector3(0.35, 0.1, 2.6), Color(1.0, 0.86, 0.62), Vector2(3.0, 0.5))
-			# the park on top
-			var roof := Color(0.30, 0.42, 0.22)
-			var o0 := p0 + Vector3(0, H + 0.5, 0)
-			var o1 := p1 + Vector3(0, H + 0.5, 0)
-			pg.quad(o1 - right * (hw + 14.0), o1 + right * (hw + 14.0), o0 + right * (hw + 14.0), o0 - right * (hw + 14.0), roof, NO_LIT)
-			if k % 3 == 1:
-				for side: float in [-1.0, 1.0]:
-					_tree_at("plane", o0 + right * side * (hw * 0.5 + _rng.randf_range(0.0, 10.0)), _rng.randf_range(0.8, 1.15))
-		# side walls of the cover and the portals
+			# a covered road at street level carries a park on top; a deep tunnel is out of sight
+			if p0.y > -1.0:
+				var roof := Color(0.30, 0.42, 0.22)
+				var o0 := p0 + Vector3(0, H + 0.5, 0)
+				var o1 := p1 + Vector3(0, H + 0.5, 0)
+				pg.quad(o1 - right * (hw + 14.0), o1 + right * (hw + 14.0), o0 + right * (hw + 14.0), o0 - right * (hw + 14.0), roof, NO_LIT)
+				if k % 3 == 1:
+					for side: float in [-1.0, 1.0]:
+						_tree_at("plane", o0 + right * side * (hw * 0.5 + _rng.randf_range(0.0, 10.0)), _rng.randf_range(0.8, 1.15))
+		# the portals
 		for end: int in 2:
-			var p := a + fwd * (d0 if end == 0 else d1)
+			if (on_a if end == 0 else on_b):
+				continue
+			var p: Vector3 = at.call(d0 if end == 0 else d1)
 			var face := -fwd if end == 0 else fwd
 			var b2 := Basis(Vector3.UP, atan2(face.x, face.z))
-			pg.box(Transform3D(b2, p + Vector3(0, H + 0.25, 0) + face * 0.6), Vector3(hw * 2.0 + 3.0, 1.6, 1.4), Color(0.62, 0.60, 0.56), NO_LIT)
+			var top := maxf(H + 1.6, 1.2 - p.y)
+			pg.box(Transform3D(b2, p + Vector3(0, H + (top - H) * 0.5, 0) + face * 0.6), Vector3(hw * 2.0 + 3.0, top - H + 1.6, 1.4), Color(0.62, 0.60, 0.56), NO_LIT)
 			for side: float in [-1.0, 1.0]:
 				pg.box(Transform3D(b2, p + right * side * (hw + 0.9) + Vector3(0, H * 0.5, 0) + face * 0.6), Vector3(1.8, H + 1.0, 1.4), Color(0.62, 0.60, 0.56), NO_LIT)
-		for side: float in [-1.0, 1.0]:
-			var m0 := a + fwd * d0 + right * side * (hw + 7.5)
-			var m1 := a + fwd * d1 + right * side * (hw + 7.5)
-			var b3 := Basis(Vector3.UP, atan2(fwd.x, fwd.z))
-			pg.box(Transform3D(b3, (m0 + m1) * 0.5 + Vector3(0, (H + 0.5) * 0.5, 0)), Vector3(14.0, H + 0.5, d1 - d0), Color(0.56, 0.54, 0.50), NO_LIT)
+		# side walls of a covered road at street level
+		if a.y > -1.0 and b.y > -1.0:
+			for side: float in [-1.0, 1.0]:
+				var m0 := a + fwd * d0 + right * side * (hw + 7.5)
+				var m1 := a + fwd * d1 + right * side * (hw + 7.5)
+				var b3 := Basis(Vector3.UP, atan2(fwd.x, fwd.z))
+				pg.box(Transform3D(b3, (m0 + m1) * 0.5 + Vector3(0, (H + 0.5) * 0.5, 0)), Vector3(14.0, H + 0.5, d1 - d0), Color(0.56, 0.54, 0.50), NO_LIT)
 
 # ---------------------------------------------------------------- landmarks
 
@@ -785,21 +888,33 @@ func _tree_at(type: String, p: Vector3, scale: float) -> void:
 	_trees[key].append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * scale), p))
 
 func _commit_trees() -> void:
+	# one multimesh per kind of tree and per 400 m square, so far trees are not drawn at all
+	var count := 0
 	for key: String in _trees:
 		var type := key.get_slice("|", 0)
 		var v := int(key.get_slice("|", 1))
-		var g: Geo = Foliage.make(type, v, false)
-		var list: Array = _trees[key]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = g.mesh(mats.foliage)
-		mm.instance_count = list.size()
-		for i in list.size():
-			mm.set_instance_transform(i, list[i])
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.visibility_range_end = 700.0
-		add_child(mi)
+		var mesh: ArrayMesh = (Foliage.make(type, v, false) as Geo).mesh(mats.foliage)
+		var cells := {}
+		for xf: Transform3D in _trees[key]:
+			var c := Vector2i(floori(xf.origin.x / 400.0), floori(xf.origin.z / 400.0))
+			if not cells.has(c):
+				cells[c] = []
+			cells[c].append(xf)
+		for c: Vector2i in cells:
+			var list: Array = cells[c]
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = mesh
+			mm.instance_count = list.size()
+			for i in list.size():
+				mm.set_instance_transform(i, list[i])
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = mm
+			mi.visibility_range_end = 620.0
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mi)
+			count += list.size()
+	stats["trees"] = count
 
 # ---------------------------------------------------------------- buildings
 
@@ -827,6 +942,12 @@ func _style(d: String) -> Dictionary:
 			return {"floors": Vector2i(3, 6), "wid": Vector2(10, 15), "shop": 0.4, "pitched": 0.3, "styles": [0, 2, 3]}
 		"Çamlıca":
 			return {"floors": Vector2i(2, 4), "wid": Vector2(10, 14), "shop": 0.1, "pitched": 0.6, "styles": [0, 3]}
+		"Sarıyer", "Beykoz":
+			return {"floors": Vector2i(2, 3), "wid": Vector2(10, 14), "shop": 0.05, "pitched": 0.85, "styles": [0, 3], "sparse": 3.0}
+		"Esenler", "Ataşehir":
+			return {"floors": Vector2i(6, 11), "wid": Vector2(14, 20), "shop": 0.25, "pitched": 0.0, "styles": [0, 1, 2], "sparse": 1.6, "tower": 0.15}
+		"Bakırköy", "Maltepe":
+			return {"floors": Vector2i(4, 7), "wid": Vector2(12, 17), "shop": 0.4, "pitched": 0.2, "styles": [0, 2], "sparse": 1.8}
 		_:
 			return {"floors": Vector2i(4, 8), "wid": Vector2(11, 17), "shop": 0.7, "pitched": 0.1, "styles": [0, 2]}
 
@@ -835,12 +956,17 @@ func _buildings() -> void:
 	var towers: Array = [Color(0.55, 0.66, 0.78), Color(0.45, 0.55, 0.62), Color(0.70, 0.76, 0.82), Color(0.38, 0.46, 0.56)]
 	var count := 0
 	for e in map.ea.size():
-		if map.ekind[e] in SPECIAL:
+		if map.ekind[e] in SPECIAL or map.ekind[e] in ["alley", "highway"]:
+			if map.ekind[e] == "highway":
+				_road_trees(e, 0.35)
 			continue
 		var a := map.nodes[map.ea[e]]
 		var b := map.nodes[map.eb[e]]
 		if a.y > 0.5 or b.y > 0.5:
 			continue
+		var outer := CityMap.district_of((a.x + b.x) * 0.5, (a.z + b.z) * 0.5) in CityMap.OUTSKIRTS
+		if outer:
+			_road_trees(e, 0.5)
 		var L := map.edge_len(e)
 		var fwd := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
 		var right := Vector3(-fwd.z, 0, fwd.x)
@@ -876,6 +1002,10 @@ func _buildings() -> void:
 				var w2 := minf(wid, stop - d)
 				if w2 < 7.0:
 					break
+				var sparse := float(st.get("sparse", 0.0))
+				if sparse > 0.0 and _rng.randf() > 1.0 / sparse:
+					d += w2 * 1.5 + _rng.randf_range(4.0, 12.0)
+					continue
 				var centre := p + fwd * w2 * 0.5 + right * side * (hw + CityMap.WALK + 1.4 + dep * 0.5)
 				centre.y = 0.0
 				var front := -right * side
@@ -884,6 +1014,9 @@ func _buildings() -> void:
 					opts.detail = avenue and count % 5 == 0
 					_sc._building(cell(centre), centre, basis, w2, dep, floors, opts)
 					count += 1
+					if sparse > 0.0:
+						d += w2 + _rng.randf_range(6.0, 14.0)
+						continue
 					# a second, plainer row behind
 					var dep2 := _rng.randf_range(10.0, 15.0)
 					var c2 := centre - front * (dep * 0.5 + 2.5 + dep2 * 0.5)
@@ -895,6 +1028,24 @@ func _buildings() -> void:
 						count += 1
 				d += w2 + _rng.randf_range(0.6, 3.0)
 	stats["buildings"] = count
+
+## Trees beside an outskirts road or a highway, every so often, clear of the road.
+func _road_trees(e: int, chance: float) -> void:
+	var a := map.nodes[map.ea[e]]
+	var b := map.nodes[map.eb[e]]
+	var L := map.edge_len(e)
+	var fwd := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
+	var right := Vector3(-fwd.z, 0, fwd.x)
+	var hw: float = map.ehw[e]
+	var d := 20.0
+	while d < L - 20.0:
+		for side: float in [-1.0, 1.0]:
+			if _rng.randf() < chance:
+				var p := a + fwd * d + right * side * (hw + 6.0 + _rng.randf_range(0.0, 14.0))
+				p.y = -0.3
+				if map.clear_of_road(p.x, p.z, 1.5) and not CityMap.is_water_at(p.x, p.z):
+					_tree_at(["plane", "pine"][_rng.randi() % 2] if p.z < -CityMap.HALF else "plane", p, _rng.randf_range(0.8, 1.3))
+		d += 26.0
 
 ## The city goes on past the last streets: plain blocks out to the horizon on every shore.
 func _far_city() -> void:

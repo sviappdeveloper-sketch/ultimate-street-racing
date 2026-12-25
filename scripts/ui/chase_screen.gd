@@ -177,13 +177,13 @@ func _paint_info(c: Control) -> void:
 	var f := UiTheme.font(true, true)
 	var cap := UiTheme.font(false, true)
 	c.draw_multiline_string(f, Vector2(28, 62), str(e.get("title", "")), HORIZONTAL_ALIGNMENT_LEFT, 470, 44, 1, UiTheme.TEXT)
-	UiTheme.text(c, Vector2(28, 102), "%s  ·  %s" % [TrackDefs.get_def(str(e.get("track", "bogaz"))).title,
+	UiTheme.text(c, Vector2(28, 102), "%s  ·  %s" % ["Açık İstanbul" if side == "kacak" else TrackDefs.get_def(str(e.get("track", "bogaz"))).title,
 		UiCareer.conditions(str(e.get("weather", "acik")), str(e.get("tod", "gece")))], 26, UiTheme.MUTED, cap)
 	UiTheme.text(c, Vector2(28, 148), "ARANMA" if side == "kacak" else "TEHLİKE", 22, UiTheme.MUTED, cap)
 	UiTheme.stars(c, Vector2(212, 141), int(e.get("heat", 1)), 5, 13.0, col.lightened(0.25))
 	var goal := ""
-	if side == "kacak" and e.get("seconds", 0) is int or side == "kacak" and e.get("seconds", 0) is float:
-		goal = "%d sn içinde kaç" % int(e.get("seconds", 0)) if int(e.get("seconds", 0)) > 0 else ""
+	if side == "kacak":
+		goal = Career.kacak_goal_text(str(e.get("goal", "kac")), int(e.get("goal_n", 0)))
 	else:
 		var t: Variant = e.get("targets", 0)
 		var n: int = t.size() if t is Array else int(t)
