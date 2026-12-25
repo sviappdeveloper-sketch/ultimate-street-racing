@@ -10,6 +10,7 @@ const GRID := 138.0
 const CELL := 50.0            # spatial hash cell
 const WALK := 3.2             # pavement width beside ordinary roads
 const DECK_Y := 22.0          # Boğaziçi Köprüsü deck
+const DEAD_END_STOP := 3.4    # a car's centre stops this far before a road's end
 
 const HW := {"street": 5.6, "avenue": 7.6, "coast": 7.6, "bridge": 8.6, "lowbridge": 7.6, "tunnel": 7.0}
 

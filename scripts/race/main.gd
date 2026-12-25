@@ -4,7 +4,7 @@ extends Node
 const TEST_BUILD := true   # shows the frame rate so testers can report it
 
 var track: TrackData
-var world: TrackWorld
+var world: Node3D          # TrackWorld, or CityWorld for a race on the city's streets
 var race: Race
 var city: CityRide
 var _city_map: CityMap       # the open city's road graph, built once
@@ -139,11 +139,24 @@ func _load_track(id: String) -> void:
 	if is_instance_valid(world):
 		remove_child(world)
 		world.free()
-	track = TrackData.create(TrackDefs.get_def(id))
-	world = TrackWorld.new()
-	world.process_mode = Node.PROCESS_MODE_PAUSABLE
-	add_child(world)
-	world.build(track)
+	var def := TrackDefs.get_def(id)
+	track = TrackData.create(def)
+	if def.get("city", false):
+		if _city_map == null:
+			_city_map = CityMap.new()
+			_city_map.build()
+		var cw := CityWorld.new()
+		cw.process_mode = Node.PROCESS_MODE_PAUSABLE
+		world = cw
+		add_child(cw)
+		cw.build(_city_map, str(def.get("tod", "aksam")))
+		cw.setup_route(track, def)
+		return
+	var tw := TrackWorld.new()
+	tw.process_mode = Node.PROCESS_MODE_PAUSABLE
+	world = tw
+	add_child(tw)
+	tw.build(track)
 
 ## Loading screen with the name of the track and a tip, then the build itself.
 func _travel(id: String) -> void:

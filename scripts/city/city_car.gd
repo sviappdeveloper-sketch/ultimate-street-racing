@@ -37,6 +37,7 @@ func _move(dt: float, throttle: float) -> void:
 	var lim: float = map.drive_hw(edge) - HALF_W * 0.9
 	if q[2] > lim:
 		_wall(q, lim)
+	_dead_ends()
 	var ground: float = q[3]
 	var gvy := (ground - pos.y) / dt
 	vy = clampf(gvy, -30.0, 16.0)
@@ -106,3 +107,21 @@ func respawn() -> void:
 	edge_t = q[1]
 	if q[0] >= 0:
 		pos.y = q[3]
+
+## Where a road just stops (the edge of the city), the barrier there is a wall.
+func _dead_ends() -> void:
+	for end: int in [map.ea[edge], map.eb[edge]]:
+		if map.adj[end].size() != 1:
+			continue
+		var n := map.nodes[end]
+		var other := map.nodes[map.eb[edge] if end == map.ea[edge] else map.ea[edge]]
+		var d := Vector3(other.x - n.x, 0.0, other.z - n.z).normalized()
+		var along := Vector3(pos.x - n.x, 0.0, pos.z - n.z).dot(d)
+		if along < CityMap.DEAD_END_STOP:
+			pos += d * (CityMap.DEAD_END_STOP - along)
+			var into := -vel.dot(d)
+			if into > 0.0:
+				vel += d * into * 1.3
+				vel *= 0.8
+				if into > 1.5:
+					ev_hit = into

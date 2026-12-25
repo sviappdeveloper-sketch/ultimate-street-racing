@@ -43,6 +43,8 @@ func _ready() -> void:
 			booms += 1
 	print("after takedown: takedowns=%d out=%s explosions=%d active=%d visible=%s" % [r.core.takedowns, r.cars[victim].out, booms, active(r), r.visuals[victim].visible])
 	if r.core.takedowns != 1 or not r.cars[victim].out or booms != 1: return fail("no blow-up")
+	print("chase score after takedown: %d" % r.core.chase_score)
+	if r.core.chase_score < 1000: return fail("no points for the takedown")
 	r.core.heat_xp += 2.2
 	await frames(60)
 	print("heat now %d (start %d), active=%d" % [r.core.heat, r.core.start_heat, active(r)])

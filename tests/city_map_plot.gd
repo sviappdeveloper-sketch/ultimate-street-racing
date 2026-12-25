@@ -36,6 +36,20 @@ func _ready() -> void:
 				for dz in range(-r, r + 1):
 					if px + dx >= 0 and px + dx < S and pz + dz >= 0 and pz + dz < S:
 						img.set_pixel(px + dx, pz + dz, cols[m.ekind[e]])
+	var rc := [Color(1, 0, 0), Color(0, 0.8, 0), Color(0, 0.5, 1), Color(1, 0, 1), Color(0, 1, 1), Color(1, 0.5, 0), Color(0.5, 0, 1)]
+	for ri in TrackCity.ALL.size():
+		var pts: Array = TrackCity.ALL[ri].points
+		for i in pts.size():
+			var a: Array = pts[i]
+			var b: Array = pts[(i + 1) % pts.size()]
+			for kk in 12:
+				var u := kk / 12.0
+				var px := int((lerpf(a[0], b[0], u) + CityMap.HALF) * k_scale(S))
+				var pz := int((lerpf(a[2], b[2], u) + CityMap.HALF) * k_scale(S))
+				for dx in range(-2, 3):
+					for dz in range(-2, 3):
+						if px + dx >= 0 and px + dx < S and pz + dz >= 0 and pz + dz < S:
+							img.set_pixel(px + dx, pz + dz, rc[ri])
 	img.save_png("/tmp/city_map.png")
 	var t0 := Time.get_ticks_usec()
 	var hits := 0
@@ -45,3 +59,6 @@ func _ready() -> void:
 			hits += 1
 	print("CITY locate 20000 in %dus, on road %d" % [Time.get_ticks_usec() - t0, hits])
 	get_tree().quit()
+
+func k_scale(S: int) -> float:
+	return S / (2.0 * CityMap.HALF)

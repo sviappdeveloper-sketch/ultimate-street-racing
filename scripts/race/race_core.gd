@@ -39,6 +39,9 @@ var heat_xp := 0.0
 var takedowns := 0
 var origin := 0.0             # big maps start anywhere: where the drive begins
 var ev_booms: Array = []      # this tick: positions of patrol cars that blew up
+var chase_score := 0          # kaçak: points for ramming patrol cars and blowing them up
+var ev_points: Array = []     # this tick: points the runner just earned
+var _hit_cd := {}             # patrol car -> time its next ram can score
 var ev_heat := false          # this tick: the heat level went up
 var ev_backup := false        # this tick: a fresh patrol car joined
 var _back_at := {}            # car index -> earliest time it can come back
@@ -108,6 +111,7 @@ func step() -> void:
 	ev_caught = -1
 	ev_blocks = false
 	ev_booms.clear()
+	ev_points.clear()
 	ev_heat = false
 	ev_backup = false
 	for c in cars:
@@ -450,6 +454,9 @@ func _blow_up(i: int, h: CarSim) -> void:
 	var c := cars[i]
 	ev_booms.append(c.pos)
 	takedowns += 1
+	var bonus := 1000 * heat
+	chase_score += bonus
+	ev_points.append(bonus)
 	heat_xp += 0.3
 	h.nitro = minf(CarSim.NITRO_MAX, h.nitro + 25.0)
 	_park(i)
@@ -496,6 +503,12 @@ func ram(a: CarSim, b: CarSim, rel: float) -> void:
 	var d := clampf(rel * 0.013, 0.03, 0.22)
 	if run.shield_t <= 0.0:
 		run.hp = maxf(0.0, run.hp - (1.0 - run.armor) * d * (1.5 if cop.nitro_level > 0 else 1.0) * (0.32 * [1.0, 0.56, 0.38, 0.2, 0.14][heat - 1] if mode == "kacak" else 0.9 + 0.14 * (cars.size() - 2)))
+	if mode == "kacak" and run == cars[hero] and rel >= 4.0 and time >= float(_hit_cd.get(cop, -1.0)):
+		# every hard ram on a patrol car scores, more the faster and the hotter the chase
+		_hit_cd[cop] = time + 0.7
+		var pts := int(roundf(clampf(rel, 4.0, 40.0) * 5.0 * heat / 10.0) * 10.0)
+		chase_score += pts
+		ev_points.append(pts)
 	if cop.shield_t <= 0.0:
 		cop.hp = maxf(0.0, cop.hp - d * (1.6 if run.nitro_level >= 2 else 0.6) * (1.0 if mode == "kacak" else 0.35))
 		if mode == "kacak" and cop.hp <= 0.0:

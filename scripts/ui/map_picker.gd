@@ -38,7 +38,11 @@ func build() -> void:
 	add(list, Rect2(0, 96, 1424, 594))
 	list.content.add_theme_constant_override("separation", 12)
 	var row: HBoxContainer
-	var all := TrackDefs.all()
+	# the city's streets first, then the circuits
+	var all: Array = TrackCity.ALL.duplicate()
+	for d: Dictionary in TrackDefs.all():
+		if not d.get("city", false):
+			all.append(d)
 	for i in all.size():
 		if i % COLS == 0:
 			row = HBoxContainer.new()
@@ -127,6 +131,11 @@ static func paint_card(c: CanvasItem, r: Rect2, def: Dictionary, selected: bool)
 		var tw := UiTheme.text_width(tag, 24, tf) + 26.0
 		c.draw_rect(Rect2(r.position.x + w - tw - 8, r.position.y + 8, tw, 34), UiTheme.PANEL)
 		UiTheme.text(c, Vector2(r.position.x + w - 20, r.position.y + 33), tag, 24, UiTheme.ACCENT, tf, 2)
+	if def.get("city", false):
+		var cf := UiTheme.font(true, true)
+		var cw := UiTheme.text_width("İSTANBUL SOKAKLARI", 22, cf) + 24.0
+		c.draw_rect(Rect2(r.position.x + 8, r.position.y + 8, cw, 32), UiTheme.ACCENT)
+		UiTheme.text(c, Vector2(r.position.x + 20, r.position.y + 32), "İSTANBUL SOKAKLARI", 22, UiTheme.INK, cf, 0, false)
 	if selected:
 		c.draw_rect(r.grow(-3), UiTheme.ACCENT, false, 6.0)
 	else:

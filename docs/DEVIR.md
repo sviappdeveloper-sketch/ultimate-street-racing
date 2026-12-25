@@ -1,4 +1,4 @@
-# Devir notu (25 Aralık 2026, sürüm 0.8.0)
+# Devir notu (25 Aralık 2026, sürüm 0.9.0)
 
 Bu depoyu açan herkes (Claude'un başka bir oturumu dahil) buradan devam edebilir.
 
@@ -18,7 +18,11 @@ Bu depoyu açan herkes (Claude'un başka bir oturumu dahil) buradan devam edebil
 - `main.gd`: `mode == "serbest"` ise `start_city()`; şehirdeyken pist dünyası silinir, menüye dönüşte yeniden kurulur. Duraklatma `_pause_city()`.
 - Yarış ve kovalamaca 1. aşamada eski haritalarda (kovalamaca hâlâ `track_istanbul`).
 - Testler: `tests/city_map_plot.tscn` (/tmp/city_map.png), `city_world_test.tscn`, `city_ride_test.tscn` (otopilotla yolda kalma), `city_shots.tscn` (köprü, tünel, semt görüntüleri), `usr_chase_test.tscn` (şehirde serbest sürüş ve menüye dönüş dahil).
-- 2. aşama: yarışlar şehrin parçalarında kontrol noktalı rotalarla. 3. aşama: polis ve trafik yol grafiğinde, çok oyunculu şehre.
+0.9.0: 2. aşama, şehir yarışları. `scripts/core/track_city.gd` (`TrackCity.ALL`) `tools/make_city_routes.gd` ile CityMap'ten üretilir (`godot --headless --path . -s res://tools/make_city_routes.gd`; CityMap değişirse yeniden çalıştır). 7 rota: Sultanahmet, Haliç Köprüleri, Beşiktaş Tüneli, Taksim, Levent, Üsküdar, Kadıköy. Her rota normal bir pist tanımı (`"city": true`, noktalar, bölgeler, semtler, nitro tüpleri, rota kavşakları ve yolları). `main._load_track` şehir rotasında TrackWorld yerine CityWorld kurar ve `setup_route()` ile parkuru giydirir: yan sokaklara kırmızı-beyaz setler, başlangıç kapısı ve ışıkları, damalı çizgi, 3 kontrol noktası kemeri, dönemeçlerde şerit tabelalar ve yola çizili oklar, nitro tüpleri (Stunts), polis setleri ve hız kameraları (race_props). Yarış motoru, yapay zekâ ve trafik değişmeden çalışır (`Race.world` artık Node3D). Pist seçiminde şehir rotaları başta, "İSTANBUL SOKAKLARI" etiketli. RaceHud şehir rotalarında sıradaki dönemeci ok ve mesafeyle gösterir (`_update_turn`, `CityWorld.corners`).
+Kasma için: CityWorld hücreleri 330 m, zemin 24x24 hücre parçalar, çizim mesafeleri kısa, bina gölgeleri kapalı, uzak bloklar 4 parça, ayrıntılı bina azaltıldı (çizim parçası ~425). Çıkmaz yollarda set ve girilmez tabelası, araba orada durur (`CityCar._dead_ends`).
+Kaçak modu puanı: `RaceCore.chase_score`; polise sert çarpma (0,7 sn arayla) hıza ve aranma seviyesine göre, patlatma 1000 x seviye. HUD'da panelde, sonuçta paraya katılır (`Career`).
+Test: `tests/city_race_test.tscn` (her rotada bot yarışı; `ROUTE=id` ile pencerede görüntü).
+- 3. aşama: polis ve trafik yol grafiğinde, çok oyunculu şehre.
 
 **Sıradaki:** QR ile oda daveti, 10 araba daha, profil fotoğrafı, arkadaş listesi, liderlik tablosu, iOS, mağaza yayını. Kullanıcının FPS/ses/zorluk geri bildirimi bekleniyor.
 

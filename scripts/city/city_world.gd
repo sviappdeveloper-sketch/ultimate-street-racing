@@ -11,10 +11,12 @@ const Foliage := preload("res://scripts/track/foliage.gd")
 
 const SUN_DIR := Vector3(-0.93, 0.07, -0.36)
 const LAMP_STEP := 32.0
-const BLOCK := 220.0              # mesh cell size
+const BLOCK := 330.0              # mesh cell size
 const NO_LIT := Vector2(0, 0.85)
 const LIT := Vector2(2.2, 0.5)
 const SPECIAL := ["bridge", "tunnel", "lowbridge"]
+const Stunts := preload("res://scripts/track/stunts.gd")
+const Extras := preload("res://scripts/track/race_props.gd")
 
 var map: CityMap
 var mats := {}
@@ -37,6 +39,9 @@ var _sc: Scenery
 var _lamp_tmpl: Geo
 var _rail_lamp_tmpl: Geo
 var _trees := {}                  # type|variant -> Array[Transform3D]
+var stunts: Stunts                # race on a city route: nitro canisters
+var _extras: Extras               # roadblocks, spike strips, speed cameras
+var _start_mat: ShaderMaterial
 
 func build(m: CityMap, tod_: String = "gece", weather_: String = "acik") -> void:
 	var t0 := Time.get_ticks_msec()
@@ -63,13 +68,14 @@ func build(m: CityMap, tod_: String = "gece", weather_: String = "acik") -> void
 	_landmarks()
 	_buildings()
 	_far_city()
+	_dead_end_barriers()
 	var t3 := Time.get_ticks_msec()
 	_commit()
 	_commit_trees()
 	_sky_fx = Weather.new()
 	add_child(_sky_fx)
 	_sky_fx.setup(self)
-	_sky_fx.apply(weather, tod)
+	_apply_sky()
 	var q := get_node_or_null("/root/Quality")
 	if q:
 		if not q.changed.is_connected(_apply_quality):
@@ -83,8 +89,13 @@ func build(m: CityMap, tod_: String = "gece", weather_: String = "acik") -> void
 func set_conditions(weather_: String, tod_: String) -> void:
 	weather = weather_ if weather_ in ["acik", "yagmur", "kar", "sis", "firtina"] else "acik"
 	tod = tod_ if tod_ in ["gunduz", "aksam", "gece"] else "gece"
-	if is_instance_valid(_sky_fx):
-		_sky_fx.apply(weather, tod)
+	_apply_sky()
+
+func _apply_sky() -> void:
+	if not is_instance_valid(_sky_fx):
+		return
+	_sky_fx.apply(weather, tod)
+	env.fog_density = maxf(env.fog_density, 0.0011)
 
 func _apply_quality() -> void:
 	var q := get_node_or_null("/root/Quality")
@@ -92,8 +103,7 @@ func _apply_quality() -> void:
 		return
 	q.configure_environment(env)
 	q.configure_sun(sun)
-	if is_instance_valid(_sky_fx):
-		_sky_fx.apply(weather, tod)
+	_apply_sky()
 
 # ---------------------------------------------------------------- what Scenery and Weather ask
 
@@ -506,11 +516,11 @@ func _terrain() -> void:
 			if sh < 10.0:
 				base = Color(0.48, 0.46, 0.42)
 			cols[k] = base
-	for cz in range(0, n, 8):
-		for cx in range(0, n, 8):
+	for cz in range(0, n, 24):
+		for cx in range(0, n, 24):
 			var g := Geo.new()
-			for iz in range(cz, mini(cz + 8, n)):
-				for ix in range(cx, mini(cx + 8, n)):
+			for iz in range(cz, mini(cz + 24, n)):
+				for ix in range(cx, mini(cx + 24, n)):
 					var p := []
 					for o: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
 						var k := (iz + o.y) * (n + 1) + ix + o.x
@@ -871,7 +881,7 @@ func _buildings() -> void:
 				var front := -right * side
 				var basis := Basis(Vector3.UP.cross(front), Vector3.UP, front)
 				if _sc._site_ok(centre, basis, w2, dep, 0.8):
-					opts.detail = count % 3 == 0
+					opts.detail = avenue and count % 5 == 0
 					_sc._building(cell(centre), centre, basis, w2, dep, floors, opts)
 					count += 1
 					# a second, plainer row behind
@@ -910,11 +920,49 @@ func _far_city() -> void:
 			var d := _rng.randf_range(20.0, 34.0)
 			var b := Basis(Vector3.UP, _rng.randf_range(-0.2, 0.2) + (0.16 if CityMap.europe(p.x, p.y) else -0.23))
 			var c := Vector3(p.x, 0.0, p.y)
-			_sc._building(cell(c), c, b, w, d, floors, {"style": [0, 2][_rng.randi() % 2], "tint": walls[_rng.randi() % walls.size()],
-				"detail": false, "back": true})
+			# one far mesh per side of the map: always drawn, few draw calls
+			var key := "far%d%d" % [int(p.x > 0.0), int(p.y > 0.0)]
+			_sc._building(key, c, b, w, d, floors, {"style": [0, 2][_rng.randi() % 2], "tint": walls[_rng.randi() % walls.size()],
+				"detail": false, "back": true, "suffix": ":far"})
 			n += 1
 		x += STEP
 	stats["far_blocks"] = n
+
+## Barrier and a no-entry sign where a road stops: there is no way on from here.
+func _dead_end_barriers() -> void:
+	var red := Color(0.80, 0.08, 0.06)
+	var white := Color(0.92, 0.92, 0.90)
+	var n := 0
+	for i in map.nodes.size():
+		if map.adj[i].size() != 1:
+			continue
+		var e: int = map.adj[i][0]
+		var d := _dir(e, map.ea[e] == i)
+		var right := Vector3(-d.z, 0, d.x)
+		var hw: float = map.ehw[e] + CityMap.WALK
+		var at := map.nodes[i] + d * 0.6
+		var g := geo(cell(at), "prop")
+		var b := Basis(right, Vector3.UP, -d)
+		var parts := int(ceil(hw))
+		for k in parts:
+			var x := -hw + (k + 0.5) * (hw * 2.0 / parts)
+			g.box(Transform3D(b, at + right * x + Vector3(0, 0.5, 0)), Vector3(hw * 2.0 / parts - 0.08, 1.0, 0.7), red if k % 2 == 0 else white, NO_LIT)
+			if k % 2 == 0:
+				g.box(Transform3D(b, at + right * x + Vector3(0, 1.1, 0)), Vector3(0.22, 0.2, 0.22), Color(1.0, 0.5, 0.05), Vector2(4.0, 0.5))
+		# "no entry": red disc with a white bar, on a post at the kerb
+		for side: float in [-1.0, 1.0]:
+			var post := at + right * side * (hw - 0.6) + d * 0.4
+			g.box(Transform3D(b, post + Vector3(0, 1.3, 0)), Vector3(0.1, 2.6, 0.1), Color(0.5, 0.5, 0.52), NO_LIT)
+			var c := post + Vector3(0, 2.6, 0) + d * 0.08
+			for k in 16:
+				var a0 := TAU * k / 16.0
+				var a1 := TAU * (k + 1) / 16.0
+				var p0 := c + (right * cos(a0) + Vector3.UP * sin(a0)) * 0.45
+				var p1 := c + (right * cos(a1) + Vector3.UP * sin(a1)) * 0.45
+				g.tri(c, p1, p0, Color(0.85, 0.05, 0.05), Vector2(0.6, 0.6))
+			g.box(Transform3D(b, c + d * 0.03), Vector3(0.62, 0.14, 0.02), Color(1, 1, 1), Vector2(0.6, 0.6))
+		n += 1
+	stats["dead_ends"] = n
 
 # ---------------------------------------------------------------- meshes
 
@@ -929,23 +977,22 @@ func _commit() -> void:
 			var base := kind.get_slice(":", 0)
 			var range_end := 0.0
 			var shadows := false
+			# short ranges and no building shadows: the city has to stay smooth on phones
 			match base:
 				"road":
-					range_end = 950.0
+					range_end = 760.0
 				"ground":
-					range_end = 520.0
-				"facade":
-					range_end = 900.0
-					shadows = true
-				"prop":
-					range_end = 520.0
-					shadows = true
-				"lamp":
 					range_end = 380.0
-				"shop", "sign":
+				"facade":
+					range_end = 660.0
+				"prop":
 					range_end = 360.0
+				"lamp":
+					range_end = 240.0
+				"shop", "sign":
+					range_end = 240.0
 				"tunnel":
-					range_end = 600.0
+					range_end = 420.0
 			if kind.ends_with(":far"):
 				range_end = 0.0
 				shadows = false
@@ -959,3 +1006,218 @@ func _commit() -> void:
 			tris[base] = tris.get(base, 0) + g.v.size() / 3
 	_geos.clear()
 	stats["tris"] = tris
+
+# ---------------------------------------------------------------- a race on a city route
+
+## Turn part of the city into a closed race course: the route's side streets are barred,
+## a start gantry, a chequered line and checkpoint arches go up, nitro canisters along the lap.
+func setup_route(t: TrackData, def: Dictionary) -> void:
+	track = t
+	var on := {}
+	for e in def.get("edges", []):
+		on[int(e)] = true
+	var g := Geo.new()
+	var red := Color(0.80, 0.08, 0.06)
+	var white := Color(0.92, 0.92, 0.90)
+	var bars := 0
+	for nf in def.get("junctions", []):
+		var i := int(nf)
+		if map.adj[i].size() < 3:
+			continue
+		var c := map.nodes[i]
+		for e: int in map.adj[i]:
+			if on.has(e):
+				continue
+			var d := _dir(e, map.ea[e] == i)
+			var right := Vector3(-d.z, 0, d.x)
+			var hw: float = map.ehw[e] + CityMap.WALK
+			var at := c + d * (_jr[i] + 1.2)
+			at.y = map.height_at(e, (_jr[i] + 1.2) / map.edge_len(e) if map.ea[e] == i else 1.0 - (_jr[i] + 1.2) / map.edge_len(e))
+			var b := Basis(right, Vector3.UP, -d)
+			var n := int(ceil(hw * 2.0 / 2.0))
+			for k in n:
+				var x := -hw + (k + 0.5) * (hw * 2.0 / n)
+				var col := red if k % 2 == 0 else white
+				g.box(Transform3D(b, at + right * x + Vector3(0, 0.45, 0)), Vector3(hw * 2.0 / n - 0.08, 0.9, 0.7), col, NO_LIT)
+				g.box(Transform3D(b, at + right * x + Vector3(0, 0.98, 0)), Vector3(0.24, 0.16, 0.24), Color(1.0, 0.55, 0.1), Vector2(3.0, 0.5))
+			bars += 1
+	_gantry(g)
+	_start_line(g)
+	_checkpoints(g, int(def.get("checkpoints", 3)))
+	_turn_signs(g)
+	var mi := MeshInstance3D.new()
+	mi.mesh = g.mesh(mats.prop)
+	add_child(mi)
+	stunts = Stunts.new()
+	add_child(stunts)
+	stunts.build(self)
+	_extras = Extras.new()
+	add_child(_extras)
+	_extras.setup(self)
+	stats["barred_streets"] = bars
+
+func _gantry(g: Geo) -> void:
+	var f := track.frame(0.0)
+	var hw := track.half_width(0.0)
+	var steel := Color(0.16, 0.17, 0.22)
+	var at := func(x: float, y: float, z: float) -> Transform3D:
+		return Transform3D(f.basis, f * Vector3(x, y, z))
+	for side: float in [-1.0, 1.0]:
+		var x := side * (hw + 0.9)
+		for dz: float in [-0.5, 0.5]:
+			g.box(at.call(x, 4.6, dz), Vector3(0.28, 9.4, 0.28), steel, Vector2(0, 0.4))
+		g.box(at.call(x, 4.6, 0.62), Vector3(0.1, 8.8, 0.06), Color(1.0, 0.42, 0.1), Vector2(2.2, 0.5))
+		g.box(at.call(x, 0.5, 0.0), Vector3(1.1, 1.0, 1.7), Color(0.09, 0.09, 0.12))
+	var span := hw * 2.0 + 2.2
+	g.box(at.call(0.0, 9.45, 0.0), Vector3(span, 0.3, 1.3), steel, Vector2(0, 0.4), false)
+	g.box(at.call(0.0, 7.15, 0.0), Vector3(span, 0.3, 1.3), steel, Vector2(0, 0.4), false)
+	g.box(at.call(0.0, 8.3, 0.0), Vector3(span - 0.6, 2.0, 0.7), Color(0.03, 0.035, 0.08))
+	for dz: float in [0.66, -0.66]:
+		g.box(at.call(0.0, 7.0, dz), Vector3(span, 0.07, 0.07), Color(0.2, 0.75, 1.0), Vector2(3.0, 0.5))
+		g.box(at.call(0.0, 9.63, dz), Vector3(span, 0.07, 0.07), Color(1.0, 0.45, 0.1), Vector2(3.0, 0.5))
+	var sg := Geo.new()
+	var half := 7.6
+	for face: float in [1.0, -1.0]:
+		var z := 0.37 * face
+		sg.quad(f * Vector3(-half * face, 7.35, z), f * Vector3(half * face, 7.35, z), f * Vector3(half * face, 9.25, z), f * Vector3(-half * face, 9.25, z),
+			Color.WHITE, Vector2.ZERO, Vector2(0, 0.125), Vector2(1, 0.125), Vector2(1, 0), Vector2(0, 0))
+	var smi := MeshInstance3D.new()
+	smi.mesh = sg.mesh(mats.sign)
+	add_child(smi)
+	_start_mat = _shader("startlight")
+	var l := Geo.new()
+	for k in 3:
+		var x := (k - 1) * 1.8
+		g.box(at.call(x, 6.62, 0.25), Vector3(1.6, 1.12, 0.3), Color(0.03, 0.03, 0.04), Vector2(0, 0.4), false)
+		for seg in 16:
+			var a0 := TAU * seg / 16.0
+			var a1 := TAU * (seg + 1) / 16.0
+			var o := Vector3(x, 6.58, 0.42)
+			l.tri(f * o, f * (o + Vector3(cos(a0), sin(a0), 0) * 0.48), f * (o + Vector3(cos(a1), sin(a1), 0) * 0.48), Color.WHITE, Vector2(k, 0), Vector2(0.5, 0.5),
+				Vector2(0.5 + cos(a0) * 0.5, 0.5 + sin(a0) * 0.5), Vector2(0.5 + cos(a1) * 0.5, 0.5 + sin(a1) * 0.5))
+	var lmi := MeshInstance3D.new()
+	lmi.mesh = l.mesh(_start_mat)
+	add_child(lmi)
+
+## Chequered start line and grid boxes painted on the street.
+func _start_line(g: Geo) -> void:
+	var hw := track.half_width(0.0) - 0.6
+	var n := int(hw * 2.0 / 0.75)
+	for row in 2:
+		for k in n:
+			var col := Color(0.04, 0.04, 0.045) if (k + row) % 2 == 0 else Color(0.85, 0.85, 0.82)
+			var lat := -hw + (k + 0.5) * (hw * 2.0 / n)
+			var f := track.frame(track.wrap_s(-0.375 + row * 0.75), lat)
+			g.box(Transform3D(f.basis, f.origin + f.basis.y * 0.04), Vector3(hw * 2.0 / n, 0.04, 0.75), col, Vector2(0, 0.6), true)
+	for slot in 6:
+		var s := track.wrap_s(-8.0 - slot * 9.0)
+		var lat := -3.2 if slot % 2 == 0 else 3.2
+		var f := track.frame(s, lat)
+		g.box(Transform3D(f.basis, f.origin + f.basis.y * 0.04), Vector3(2.8, 0.03, 0.18), Color(0.85, 0.85, 0.82), Vector2(0, 0.6))
+
+## Light arches over the road at even distances: the checkpoints of the lap.
+func _checkpoints(g: Geo, n: int) -> void:
+	for k in range(1, n + 1):
+		var s := track.length * k / (n + 1.0)
+		var f := track.frame(s)
+		var hw := track.half_width(s) + 0.6
+		var glow := Color(1.0, 0.62, 0.1)
+		var post := Color(0.12, 0.13, 0.16)
+		for side: float in [-1.0, 1.0]:
+			g.box(Transform3D(f.basis, f * Vector3(side * hw, 3.2, 0)), Vector3(0.5, 6.4, 0.5), post, Vector2(0, 0.5))
+			g.box(Transform3D(f.basis, f * Vector3(side * hw, 3.2, 0.27)), Vector3(0.14, 6.0, 0.05), glow, Vector2(3.0, 0.5))
+			g.box(Transform3D(f.basis, f * Vector3(side * hw, 3.2, -0.27)), Vector3(0.14, 6.0, 0.05), glow, Vector2(3.0, 0.5))
+		g.box(Transform3D(f.basis, f * Vector3(0, 6.6, 0)), Vector3(hw * 2.0 + 0.5, 0.7, 0.6), post, Vector2(0, 0.5))
+		for dz: float in [0.31, -0.31]:
+			g.box(Transform3D(f.basis, f * Vector3(0, 6.6, dz)), Vector3(hw * 2.0, 0.18, 0.04), glow, Vector2(3.0, 0.5))
+
+## The bends of a lap: [start s, end s, +1 right / -1 left, total angle].
+static func corners(t: TrackData) -> Array:
+	var out := []
+	var st := t.step_len()
+	var i := 0
+	while i < t.count:
+		if absf(t.curv[i]) < 1.0 / 60.0:
+			i += 1
+			continue
+		var sgn := signf(t.curv[i])
+		var j := i
+		var ang := 0.0
+		while j < i + t.count and absf(t.curv[j % t.count]) >= 1.0 / 90.0 and signf(t.curv[j % t.count]) == sgn:
+			ang += t.curv[j % t.count] * st
+			j += 1
+		if absf(ang) > 0.5:
+			out.append([i * st, j * st, sgn, absf(ang)])
+		i = j + 1
+	return out
+
+## Chevron boards on the outside of each bend and an arrow painted on the street before it.
+func _turn_signs(g: Geo) -> void:
+	var yellow := Color(1.0, 0.78, 0.05)
+	var black := Color(0.04, 0.04, 0.05)
+	var white := Color(0.88, 0.88, 0.86)
+	var n := 0
+	for c: Array in corners(track):
+		var s0: float = c[0]
+		var s1: float = c[1]
+		var sgn: float = c[2]
+		# boards across the outside of the bend, facing the oncoming driver
+		var mid := (s0 + s1) * 0.5
+		for k in 3:
+			var s := track.wrap_s(lerpf(s0 - 4.0, mid + 6.0, k / 2.0))
+			var lat := -sgn * (track.half_width(s) + 0.4)
+			var f := track.frame(s, lat)
+			var b := f.basis
+			g.box(Transform3D(b, f.origin + b.y * 0.9), Vector3(0.12, 1.8, 0.12), Color(0.5, 0.5, 0.52), NO_LIT)
+			var o := f.origin + b.y * 1.55 + b.z * 0.08
+			g.box(Transform3D(b, o), Vector3(1.6, 1.1, 0.06), black, NO_LIT)
+			for ch in 2:
+				var x := (ch - 0.5) * 0.6
+				# a ">" shape pointing into the bend, glowing at night
+				for half: float in [-1.0, 1.0]:
+					var bb := b * Basis(Vector3.BACK, half * sgn * 0.75)
+					g.box(Transform3D(bb, o + b.x * (x * sgn) + b.y * half * 0.2 + b.z * 0.04), Vector3(0.16, 0.5, 0.03), yellow, Vector2(1.8, 0.5))
+		# arrow on the road before the bend
+		var sa := track.wrap_s(s0 - 32.0)
+		var fa := track.frame(sa, 0.0)
+		var up := fa.basis.y * 0.035
+		var fwd := -fa.basis.z
+		var rt := fa.basis.x
+		g.box(Transform3D(fa.basis, fa.origin + up), Vector3(0.45, 0.02, 4.0), white, Vector2(0, 0.6))
+		var tip := fa.origin + fwd * 2.0 + up
+		var bend := Basis(fa.basis.y, -sgn * 0.8) * fa.basis
+		g.box(Transform3D(bend, tip + rt * sgn * 0.7 + fwd * 0.2), Vector3(0.45, 0.02, 2.0), white, Vector2(0, 0.6))
+		var head := tip + rt * sgn * 1.45 + fwd * 0.85
+		for half: float in [-1.0, 1.0]:
+			var hb := Basis(fa.basis.y, -sgn * 0.8 + half * 0.7) * fa.basis
+			g.box(Transform3D(hb, head - (hb.z * -1.0) * 0.55), Vector3(0.4, 0.02, 1.2), white, Vector2(0, 0.6))
+		n += 1
+	stats["corners"] = n
+
+func set_start_lights(n: int) -> void:
+	if _start_mat:
+		_start_mat.set_shader_parameter("state", clampi(n, 0, 4))
+
+func update_bottles(race_time: float, _player_progress := 0.0) -> void:
+	if is_instance_valid(stunts):
+		stunts.update(race_time)
+
+func hide_bottle(i: int, seconds: float) -> void:
+	if is_instance_valid(stunts):
+		stunts.hide_bottle(i, seconds)
+
+func set_roadblocks(list: Array) -> void:
+	if is_instance_valid(_extras):
+		_extras.set_roadblocks(list)
+
+func set_strips(list: Array) -> void:
+	if is_instance_valid(_extras):
+		_extras.set_strips(list)
+
+func set_speed_cams(list: Array) -> void:
+	if is_instance_valid(_extras):
+		_extras.set_speed_cams(list)
+
+func flash_cam(i: int) -> void:
+	if is_instance_valid(_extras):
+		_extras.flash_cam(i)

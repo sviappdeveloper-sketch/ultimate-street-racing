@@ -24,7 +24,7 @@ const BOGAZ := {
 }
 
 static func all() -> Array:
-	return [BOGAZ] + TrackLayouts.ALL
+	return [BOGAZ] + TrackLayouts.ALL + TrackCity.ALL
 
 ## The big Istanbul map of the chase series and free ride; not offered as a race track.
 static func get_def(id: String) -> Dictionary:

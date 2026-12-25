@@ -11,7 +11,7 @@ const INTRO := 5.4
 const COUNT_TICKS := 171
 
 var track: TrackData
-var world: TrackWorld
+var world: Node3D        # TrackWorld, or CityWorld on a city route
 var cam: ChaseCamera
 var hud: RaceHud
 var core: RaceCore
@@ -41,6 +41,7 @@ var net_status := ""
 var title := ""
 var objective := ""
 var heat := 0
+var chase_score := 0
 var bust := 0.0
 var escape := 0.0
 var time_left := -1.0
@@ -81,7 +82,7 @@ var _district_t := 0.0
 var _backup_toast := 0.0
 const COP_POOL := 6           # patrol cars in a pursuit, called in as the heat rises
 
-func setup(t: TrackData, w: TrackWorld, player_color: Color, player_name: String, o: Dictionary = {}) -> void:
+func setup(t: TrackData, w: Node3D, player_color: Color, player_name: String, o: Dictionary = {}) -> void:
 	opts = Game.RACE_DEFAULTS.duplicate()
 	opts.merge(o, true)
 	if t.open_world and not opts.has("start_s"):
@@ -234,7 +235,7 @@ func _describe(story: String) -> void:
 func _clock_text(t: float) -> String:
 	return "%d:%05.2f" % [int(t) / 60, fmod(t, 60.0)]
 
-func setup_net(t: TrackData, w: TrackWorld, net: NetClient, msg: Dictionary) -> void:
+func setup_net(t: TrackData, w: Node3D, net: NetClient, msg: Dictionary) -> void:
 	is_net = true
 	_net = net
 	opts = NetConfig.clean_opts(msg.opts)
@@ -264,7 +265,7 @@ func setup_net(t: TrackData, w: TrackWorld, net: NetClient, msg: Dictionary) -> 
 	net_status = "Oyuncular bekleniyor…"
 	net.send({"t": "loaded"})
 
-func _build(t: TrackData, w: TrackWorld, stats: Array) -> void:
+func _build(t: TrackData, w: Node3D, stats: Array) -> void:
 	track = t
 	world = w
 	mode = opts.mode
@@ -369,6 +370,7 @@ func _physics_process(dt: float) -> void:
 	if state == "racing":
 		lap_time = time - core.lap_start[me]
 	heat = core.heat if core.chase() else 0
+	chase_score = core.chase_score if core.chase() else 0
 	bust = core.bust
 	escape = core.escape
 	time_left = core.time_left
@@ -446,6 +448,8 @@ func _score() -> float:
 			return core.cam_score()
 		"serbest":
 			return _free_score()
+		"kacak":
+			return float(core.chase_score)
 	return 0.0
 
 func _free_score() -> float:
@@ -549,8 +553,11 @@ func _world_events() -> void:
 		Sfx.play("hit_big", clampf(1.4 - d / 120.0, 0.35, 1.0), 0.62)
 		cam.add_shake(clampf(1.0 - d / 60.0, 0.15, 0.9))
 		Game.vibrate(120)
-		hud.toast("POLİS ARACI PATLADI!  +NİTRO")
+		hud.toast("POLİS ARACI PATLADI!  +%s PUAN" % UiTheme.num(1000 * core.heat))
 		_moment()
+	for pts: int in core.ev_points:
+		if pts < 1000:
+			hud.shout("+%d PUAN" % pts)
 	if core.ev_heat:
 		hud.toast("ARANMA SEVİYESİ %d" % core.heat)
 		Sfx.play("unlock")

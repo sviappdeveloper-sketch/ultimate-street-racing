@@ -42,6 +42,8 @@ var _health: Board
 var _chain: Board       # running drift
 var _goal: Board        # what to do, at the start
 var _state_chip: Board  # shield, shock, puncture
+var _turn: Board        # city routes: the next bend, with its distance
+var _corners: Array = []
 var _alarm: Board       # red/blue screen edges while being caught
 var _cam_speeds: Array = []
 var _near_n := 0
@@ -128,6 +130,8 @@ func _ready() -> void:
 	_chain = _board(_paint_chain, Vector2(0.5, 0), Vector2(-260, 134), Vector2(520, 92))
 	_goal = _board(_paint_tag, Vector2(0.5, 0), Vector2(-500, 132), Vector2(1000, 40))
 	_state_chip = _board(_paint_tag, Vector2(0.5, 1), Vector2(-200, -176), Vector2(400, 40))
+	_turn = _board(_paint_turn, Vector2(0.5, 0), Vector2(-90, 132), Vector2(180, 112))
+	_turn.visible = false
 
 	controls = TouchControls.new()
 	controls.theme = UiTheme.theme()
@@ -340,10 +344,47 @@ func _process(dt: float) -> void:
 	if trk != _track:
 		_track = trk
 		_fit_map()
+		_corners = CityWorld.corners(trk) if trk != null and trk.id.begins_with("sehir_") else []
+	_update_turn(sim, racing)
 	_dot_clock -= dt
 	if _dot_clock <= 0.0:
 		_dot_clock = 1.0 / 30.0
 		_update_dots(sim)
+
+## City routes: an arrow for the next bend once it is close.
+func _update_turn(sim: CarSim, racing: bool) -> void:
+	if _corners.is_empty() or not racing or _track == null:
+		_turn.visible = false
+		return
+	var best := 1.0e9
+	var pick: Array = []
+	for c: Array in _corners:
+		var ahead := fposmod(float(c[0]) - sim.s, _track.length)
+		var inside := fposmod(sim.s - float(c[0]), _track.length) < float(c[1]) - float(c[0])
+		if inside:
+			ahead = 0.0
+		if ahead < best:
+			best = ahead
+			pick = c
+	_turn.visible = best < 170.0 and not _goal.visible
+	if _turn.visible:
+		_turn.put({"dir": int(pick[2]), "m": int(roundf(best / 10.0) * 10.0), "sharp": float(pick[3]) > 1.25})
+
+func _paint_turn(c: Control, d: Dictionary) -> void:
+	UiTheme.slab(c, Rect2(0, 0, 180, 112), UiTheme.PANEL)
+	var col := UiTheme.ACCENT if d.m > 0 else Color(1.0, 0.85, 0.3)
+	var dir := float(d.dir)
+	var o := Vector2(90, 46)
+	# shaft up, then bending into the turn
+	var pts := PackedVector2Array([o + Vector2(-dir * 22, 30), o + Vector2(-dir * 22, 0), o + Vector2(dir * 14, -16)])
+	c.draw_polyline(pts, col, 12.0, true)
+	var tip := o + Vector2(dir * 34, -26)
+	var back := (tip - pts[2]).normalized()
+	var side := back.orthogonal()
+	c.draw_colored_polygon(PackedVector2Array([tip, tip - back * 24 + side * 16, tip - back * 24 - side * 16]), col)
+	if d.sharp:
+		c.draw_polyline(PackedVector2Array([o + Vector2(dir * 40, -2), o + Vector2(dir * 52, 8), o + Vector2(dir * 40, 18)]), col, 6.0, true)
+	UiTheme.text(c, Vector2(90, 104), "%d m" % d.m if d.m > 0 else "DÖN", 26, UiTheme.TEXT, UiTheme.font(true, true, true), 1)
 
 func _strip_bottom() -> float:
 	var y := 0.0
@@ -380,7 +421,7 @@ func _update_modes(sim: CarSim, mode: String, state: String, dt: float) -> void:
 		var heat := int(_field("heat", 1))
 		match mode:
 			"kacak":
-				_panel.put({"k": mode, "heat": heat, "blink": Time.get_ticks_msec() / 300 % 2})
+				_panel.put({"k": mode, "heat": heat, "blink": Time.get_ticks_msec() / 300 % 2, "score": int(_field("chase_score", 0))})
 			"polis":
 				var targets: Array = _field("targets", [])
 				var rows := []
@@ -504,6 +545,10 @@ func _nitro_feedback(sim: CarSim) -> void:
 		_shout("KAÇTI", Color(0.75, 0.78, 0.86))
 	_level = sim.nitro_level
 	_locked = sim.nitro_locked and sim.nitro_level > 0
+
+## A short burst in the middle of the screen, for the race to call.
+func shout(word: String) -> void:
+	_shout(word, UiTheme.ACCENT)
 
 func _shout(word: String, col: Color) -> void:
 	_burst.put({"t": word, "c": col})
@@ -851,7 +896,8 @@ func _paint_panel(c: Control, d: Dictionary) -> void:
 	match d.k:
 		"kacak":
 			UiTheme.text(c, Vector2(46, 32), "ARANMA SEVİYESİ", 21, UiTheme.MUTED, cap)
-			UiTheme.stars(c, Vector2(170, 70), d.heat, 5, 22.0, edge.lightened(0.3))
+			UiTheme.stars(c, Vector2(170, 64), d.heat, 5, 20.0, edge.lightened(0.3))
+			UiTheme.text(c, Vector2(46, 96), "PUAN  %s" % UiTheme.num(d.get("score", 0)), 22, UiTheme.ACCENT, UiTheme.font(true, true, true))
 		"polis":
 			UiTheme.text(c, Vector2(46, 32), "KALAN KAÇAK", 21, UiTheme.MUTED, cap)
 			var w := UiTheme.text(c, Vector2(44, 92), str(d.left), 66, UiTheme.TEXT, num)

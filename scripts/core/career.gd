@@ -221,5 +221,5 @@ func _quick(o: Dictionary, r: Dictionary, out: Dictionary) -> void:
 			out.xp = int(r.score * 0.1)
 		"kacak", "polis":
 			out.won = r.get("verdict", "") in ["kactin", "tamam"]
-			out.money = int((1800 if out.won else 300) * (0.8 + 0.2 * int(o.get("heat", 1))))
+			out.money = int((1800 if out.won else 300) * (0.8 + 0.2 * int(o.get("heat", 1)))) + int(float(r.get("score", 0.0)) * 0.3)
 			out.xp = int(out.money * 0.1)
