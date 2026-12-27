@@ -57,6 +57,12 @@ func _ready() -> void:
 	sheet.add_child(reset)
 	UiTheme.place(reset, Vector2.ZERO, Vector2(44, 606), Vector2(360, 72))
 
+	var priv := UiTheme.button("GİZLİLİK", func() -> void:
+		OS.shell_open("https://sviapp.com/ultimate-street-racing/gizlilik.html"), "Ghost", Vector2(260, 72))
+	priv.add_theme_font_size_override("font_size", 30)
+	sheet.add_child(priv)
+	UiTheme.place(priv, Vector2.ZERO, Vector2(424, 606), Vector2(260, 72))
+
 	# version line; seven taps switch the developer's test mode (unlimited money)
 	var ver := Button.new()
 	ver.flat = true
