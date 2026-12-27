@@ -17,6 +17,7 @@ Game="*res://scripts/core/game.gd"
 Career="*res://scripts/core/career.gd"
 Quality="*res://scripts/core/quality.gd"
 Sfx="*res://scripts/audio/sfx.gd"
+Ads="*res://scripts/core/ads.gd"
 
 [display]
 window/size/viewport_width=1600

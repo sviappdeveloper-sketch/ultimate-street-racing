@@ -318,8 +318,46 @@ def shops():
     save("shops.png", atlas)
 
 
+def glyph(kind, fg, bg, n=104):
+    """Small round badge for an app name (drawn 4x, then reduced)."""
+    k = n * 4
+    im = Image.new("RGB", (k, k), bg)
+    d = ImageDraw.Draw(im)
+    u = k / 100.0
+    P = lambda pts: [(x * u, y * u) for x, y in pts]
+    d.ellipse((2 * u, 2 * u, 98 * u, 98 * u), fill=fg)
+    w = int(5 * u)
+    if kind == "kitap":
+        d.polygon(P([(18, 32), (47, 38), (47, 74), (18, 67)]), fill=bg)
+        d.polygon(P([(82, 32), (53, 38), (53, 74), (82, 67)]), fill=bg)
+    elif kind == "yildiz":
+        import math
+        d.polygon(P([(50 + r * math.sin(a * math.pi / 5), 51 - r * math.cos(a * math.pi / 5)) for a in range(10) for r in [36 if a % 2 == 0 else 15]]), fill=bg)
+    elif kind == "top":
+        d.line(P([(50, 4), (50, 96)]), fill=bg, width=w)
+        d.line(P([(4, 50), (96, 50)]), fill=bg, width=w)
+        d.arc((-42 * u, 8 * u, 30 * u, 92 * u), -90, 90, fill=bg, width=w)
+        d.arc((70 * u, 8 * u, 142 * u, 92 * u), 90, 270, fill=bg, width=w)
+    elif kind == "bulmaca":
+        for r in range(3):
+            for c in range(3):
+                if (r, c) not in ((0, 2), (2, 0)):
+                    d.rectangle(((24 + c * 18) * u, (24 + r * 18) * u, (39 + c * 18) * u, (39 + r * 18) * u), fill=bg)
+    elif kind == "zar":
+        d.rounded_rectangle((25 * u, 25 * u, 75 * u, 75 * u), 10 * u, fill=bg)
+        for x, y in ((37, 37), (63, 37), (50, 50), (37, 63), (63, 63)):
+            d.ellipse(((x - 5) * u, (y - 5) * u, (x + 5) * u, (y + 5) * u), fill=fg)
+    elif kind == "kupa":
+        d.pieslice((28 * u, -6 * u, 72 * u, 60 * u), 0, 180, fill=bg)
+        d.arc((16 * u, 24 * u, 44 * u, 50 * u), 60, 290, fill=bg, width=w)
+        d.arc((56 * u, 24 * u, 84 * u, 50 * u), 250, 120, fill=bg, width=w)
+        d.rectangle((46 * u, 55 * u, 54 * u, 70 * u), fill=bg)
+        d.rectangle((33 * u, 69 * u, 67 * u, 77 * u), fill=bg)
+    return im.resize((n, n), Image.LANCZOS)
+
+
 def signs():
-    """8 rows of 1024x128: row 0 gantry banner, rows 1-7 invented trackside brands."""
+    """8 rows of 1024x128: row 0 gantry banner, rows 1-6 the developer's own apps, row 7 the game."""
     img = Image.new("RGB", (1024, 1024))
     d = ImageDraw.Draw(img)
     d.rectangle((0, 0, 1023, 127), fill=(8, 10, 24))
@@ -329,16 +367,22 @@ def signs():
             d.rectangle((k, j * 9, k + 31, j * 9 + 8), fill=c)
             d.rectangle((k, 110 + j * 9, k + 31, 118 + j * 9), fill=c)
     text_center(d, (0, 20, 1024, 108), "ULTIMATE STREET RACING", (255, 255, 255), 100, stroke=3, stroke_fill=(255, 90, 20))
-    rows = [("BOĞAZ GP", (255, 255, 255), (190, 20, 40)), ("POYRAZ LASTİK", (20, 20, 24), (250, 190, 20)),
-            ("ŞİMŞEK NİTRO", (90, 240, 255), (14, 20, 60)), ("MARTI ENERJİ", (255, 255, 255), (0, 110, 120)),
-            ("LODOS YAĞLARI", (255, 225, 80), (40, 14, 66)), ("KUZEY MOTOR", (20, 30, 40), (220, 225, 230)),
-            ("ULTIMATE STREET RACING", (255, 120, 30), (12, 12, 18))]
-    for i, (text, fg, bg) in enumerate(rows):
+    rows = [("HATİM KARDEŞİM", (255, 214, 120), (8, 70, 48), "kitap"), ("TOP POTADA", (20, 20, 24), (255, 140, 30), "top"),
+            ("HAFIZ KARDEŞİM", (190, 225, 255), (14, 26, 66), "yildiz"), ("BULMACA SAYFASI", (255, 255, 255), (0, 110, 120), "bulmaca"),
+            ("OYUN KUTUSU", (255, 236, 200), (150, 36, 28), "zar"), ("TURNUVA FİKSTÜRÜ", (20, 30, 40), (222, 227, 232), "kupa"),
+            ("ULTIMATE STREET RACING", (255, 120, 30), (12, 12, 18), "")]
+    for i, (text, fg, bg, kind) in enumerate(rows):
         y = (i + 1) * 128
         d.rectangle((0, y, 1023, y + 127), fill=bg)
-        d.polygon([(30, y + 112), (90, y + 16), (120, y + 16), (60, y + 112)], fill=fg)
-        d.polygon([(904, y + 112), (964, y + 16), (994, y + 16), (934, y + 112)], fill=fg)
-        text_center(d, (130, y + 4, 894, y + 124), text, fg, 96)
+        if kind:
+            b = glyph(kind, fg, bg)
+            img.paste(b, (28, y + 12))
+            img.paste(b, (892, y + 12))
+            text_center(d, (144, y + 4, 880, y + 124), text, fg, 96)
+        else:
+            d.polygon([(30, y + 112), (90, y + 16), (120, y + 16), (60, y + 112)], fill=fg)
+            d.polygon([(904, y + 112), (964, y + 16), (994, y + 16), (934, y + 112)], fill=fg)
+            text_center(d, (130, y + 4, 894, y + 124), text, fg, 96)
     save("signs.png", img)
 
 

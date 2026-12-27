@@ -442,6 +442,8 @@ func _back_to_lobby() -> void:
 	_busy = false
 
 func pause() -> void:
+	if Ads.showing:
+		return
 	if is_instance_valid(city):
 		if city.is_net:
 			_net_city_menu()
@@ -525,13 +527,14 @@ func _on_finished(rows: Array, info: Dictionary) -> void:
 	if info.get("is_net", false):
 		net.in_race = false
 		r.again.connect(_back_to_lobby)
+		# the ad stops the game: in a room that would stall the friends, so only after leaving it
 		r.menu.connect(func() -> void:
 			net.leave()
-			_to_menu())
+			Ads.between(_to_menu))
 		return
-	r.again.connect(func() -> void: start_race())
-	r.next_event.connect(func(o: Dictionary) -> void: start_race(o))
-	r.menu.connect(_to_menu)
+	r.again.connect(func() -> void: Ads.between(func() -> void: start_race()))
+	r.next_event.connect(func(o: Dictionary) -> void: Ads.between(func() -> void: start_race(o)))
+	r.menu.connect(func() -> void: Ads.between(_to_menu))
 
 func _clear() -> void:
 	if net != null:
