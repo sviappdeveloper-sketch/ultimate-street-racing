@@ -56,7 +56,7 @@ func _ready() -> void:
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.add_theme_font_size_override("font_size", 30)
 	fade.add_child(l)
-	if TEST_BUILD:
+	if TEST_BUILD and not OS.has_feature("magaza"):
 		_fps = Label.new()
 		_fps.theme = UiTheme.theme()
 		_fps.add_theme_font_size_override("font_size", 16)
