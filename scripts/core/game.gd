@@ -4,7 +4,7 @@ extends Node
 signal settings_changed
 
 const SAVE := "user://save.cfg"
-const VERSION := "0.12.0"
+const VERSION := "1.0.0"
 
 ## body = assets/cars/<body>.glb. price 0 = owned from the start; boss = won from that chapter's boss instead of bought.
 ## engine = sound set of CarAudio (v10, v8f, v8m, i6t, i4, f1v6, f1v8).
@@ -104,11 +104,14 @@ func set_race_opt(k: String, v: Variant) -> void:
 func record_key(track_id: String, o: Dictionary) -> String:
 	return "%s/%s/%d/%s" % [track_id, o.mode, o.laps, o.weather]
 
+## Store builds (export preset feature "magaza") have no test mode at all.
 func is_admin() -> bool:
-	return bool(seen.get("admin", false))
+	return bool(seen.get("admin", false)) and not OS.has_feature("magaza")
 
 ## Seven taps on the version line in the settings turn the developer's test mode on or off.
 func set_admin(on: bool) -> void:
+	if OS.has_feature("magaza"):
+		return
 	seen["admin"] = on
 	if on:
 		money = ADMIN_MONEY

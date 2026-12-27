@@ -72,7 +72,7 @@ func _ready() -> void:
 		var now := Time.get_ticks_msec()
 		taps[0] = taps[0] + 1 if now - taps[1] < 1500 else 1
 		taps[1] = now
-		if taps[0] >= 7:
+		if taps[0] >= 7 and not OS.has_feature("magaza"):
 			taps[0] = 0
 			Game.set_admin(not Game.is_admin())
 			Sfx.play("unlock")
