@@ -46,6 +46,10 @@ func _ready() -> void:
 		match s:
 			"menu":
 				await shot("menu")
+			"kapak":
+				m.menu.visible = false
+				await frames(4)
+				await shot("kapak")
 			"garaj":
 				m.menu.open_garage()
 				await frames(30)
@@ -56,11 +60,11 @@ func _ready() -> void:
 			"sehir":
 				await race(q.merged({"track": "sehir_halic", "tod": "gunduz"}, true), "halic", [4.0, 9.0, 15.0])
 			"bogaz":
-				await race(q.merged({"track": "bogaz"}, true), "bogaz", [4.0, 10.0, 16.0])
+				await race(q.merged({"track": "bogaz"}, true), "bogaz", [6.0, 11.0])
 			"neon":
-				await race(q.merged({"track": "neon", "tod": "gece", "weather": "yagmur"}, true), "neon", [4.0, 10.0, 16.0])
+				await race(q.merged({"track": "neon", "tod": "gece", "weather": "yagmur"}, true), "neon", [6.0, 11.0])
 			"kapadokya":
 				await race(q.merged({"track": "peribacalari", "tod": "gunduz"}, true), "kapadokya", [5.0, 12.0])
 			"polis":
-				await race(Career.opts_for("polis_05"), "polis", [4.0, 12.0, 20.0])
+				await race(Career.opts_for("polis_05"), "polis", [5.0, 13.0])
 	get_tree().quit()
