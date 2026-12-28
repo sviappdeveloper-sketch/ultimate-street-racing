@@ -58,7 +58,7 @@ func _ready() -> void:
 				await frames(12)
 				await shot("garaj_gelistir")
 			"sehir":
-				await race(q.merged({"track": "sehir_halic", "tod": "gunduz"}, true), "halic", [4.0, 9.0, 15.0])
+				await race(q.merged({"track": "sehir_halic", "tod": "gunduz"}, true), "halic", [4.0, 9.0])
 			"bogaz":
 				await race(q.merged({"track": "bogaz"}, true), "bogaz", [6.0, 11.0])
 			"neon":
