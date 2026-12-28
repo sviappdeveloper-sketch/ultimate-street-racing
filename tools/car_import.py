@@ -588,6 +588,10 @@ def clear_arches(joined, hubs):
             inner = np.abs(c[:, 0]) > abs(hx) - W * 0.62
             side = c[:, 0] * hx > 0
             # paint only when it is wholly behind the tyre outline: a skirt over the wheel is part of the design
+            # ledges at the foot of the arch mirror the sky and shine like scraps beside the tyre
+            fn = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12)
+            if k in ("gloss", "glass_dark"):
+                bad |= side & inner & (np.abs(fn[:, 2]) > 0.45) & (c[:, 2] < 0.26) & (d < R * 1.42)
             bad |= side & inner & ((far < R * 1.0) if k == "paint" else ((d < R * 1.05) | ((d < R * 1.18) & (c[:, 2] < 0.17) & (k in ("gloss", "glass_dark")))))
         if bad.any():
             print("   arch", k, int(bad.sum()))
@@ -695,6 +699,12 @@ def build(name, lod, budget):
         led(m, cover, lod)
     for h in hubs:
         arch_liner(m, ry, *h, lod)
+    # closed under-tray: keeps the light out of the shadow and hides the empty inside
+    zf = 0.17 if name != "yagiz" else 0.34
+    yb, yf_ = allV[:, 1].min() + 0.28, allV[:, 1].max() - 0.30
+    r0, r1 = max(h[2] for h in hubs) * 1.14, hubs[0][1]
+    for y0_, y1_, hw in ((yb, yf_, 0.55), (hubs[1][1] + r0, r1 - r0, 0.84)):
+        slab(m, "black", [(y0_, zf), (y0_, zf + 0.03), (y1_, zf + 0.03), (y1_, zf)], -hw, hw)
     wings = [Mesh(), Mesh(), Mesh()]
     info = dress(m, wings, ry, cfg, name, ax, lod)
     band = {"poyraz": (0.20, 0.56, 0.52, 0.5), "doruk": (0.20, 0.58, 0.60, 0.35), "karayel": (0.24, 0.55, 0.58, 0.6), "devriye": (0.24, 0.55, 0.58, 0.6), "falkon": (0.24, 0.60, 0.50, 0.8),
