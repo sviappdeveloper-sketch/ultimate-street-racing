@@ -177,6 +177,8 @@ func _process(dt: float) -> void:
 				_slots[slot].queue_redraw()
 
 func back() -> void:
+	if ConfirmBox.busy():
+		return
 	error = ""
 	if picker:
 		close_picker()
@@ -189,8 +191,10 @@ func back() -> void:
 	elif page == "code":
 		show_page("choose")
 	elif page == "lobby":
-		net.leave()
-		show_page("choose")
+		ConfirmBox.ask(self, "ODADAN ÇIKILSIN MI?", "Arkadaşların odada kalır, kodla geri dönebilirsin.", func() -> void:
+			if page == "lobby":
+				net.leave()
+				show_page("choose"))
 	else:
 		closed.emit()
 

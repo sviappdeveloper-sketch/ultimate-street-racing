@@ -79,8 +79,8 @@ func build() -> void:
 	top.add_theme_stylebox_override("panel", UiTheme.box(Color(0.02, 0.03, 0.06, 0.72), 0.0))
 	stage.add_child(top)
 	top.anchor_right = 1.0
-	top.offset_left = -40
-	top.offset_right = 40
+	top.offset_left = -260       # under the camera notch as well
+	top.offset_right = 260
 	top.offset_top = -30
 	top.offset_bottom = 78
 	button("GERİ", press_back, "Ghost", Rect2(0, 0, 160, 70), 34)
@@ -290,7 +290,7 @@ func _paint_side() -> void:
 	var c := _side
 	var w := c.size.x
 	var g := Gradient.new()
-	UiTheme.slab(c, Rect2(-40, 0, w + 80, c.size.y + 20), Color(0.02, 0.03, 0.06, 0.62), 0.0)
+	UiTheme.slab(c, Rect2(-260, 0, w + 520, c.size.y + 20), Color(0.02, 0.03, 0.06, 0.62), 0.0)
 	var f := UiTheme.font(true, true)
 	var ids: Array = Game.CARS.map(func(x: Dictionary) -> String: return str(x.id))
 	var mine := Game.owned.has(car)
@@ -307,7 +307,10 @@ func _paint_side() -> void:
 	var bw := (w - 430.0 - x0) / 4.0
 	for i in values.size():
 		var x := x0 + i * bw
-		UiTheme.text(c, Vector2(x, 44), values[i][0], 20, UiTheme.MUTED, UiTheme.font())
+		# the name shrinks on narrow phones instead of running into its number
+		var room := bw - 26.0 - UiTheme.text_width(values[i][2], 24, UiTheme.font(true, true, true))
+		var fs := clampi(int(20.0 * room / maxf(UiTheme.text_width(values[i][0], 20, UiTheme.font()), 1.0)), 13, 20)
+		UiTheme.text(c, Vector2(x, 44), values[i][0], fs, UiTheme.MUTED, UiTheme.font())
 		UiTheme.text(c, Vector2(x + bw - 16, 44), values[i][2], 24, UiTheme.TEXT, UiTheme.font(true, true, true), 2)
 		c.draw_rect(Rect2(x, 54, bw - 16, 8), Color(1, 1, 1, 0.15))
 		c.draw_rect(Rect2(x, 54, (bw - 16) * clampf(values[i][1], 0.0, 1.0), 8), UiTheme.ACCENT)
@@ -401,14 +404,14 @@ func _paint_upgrade(row: Control, kind: String) -> void:
 	var more := up.duplicate()
 	more[kind] = mini(lv + 1, Game.UPGRADE_MAX)
 	var then: Array = upgrade_value(kind, Game.car_stats(car, more))
-	var bar := Rect2(16, 86, 270, 18)
+	var bar := Rect2(16, 86, 226, 18)
 	row.draw_rect(bar, Color(1, 1, 1, 0.14))
 	row.draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(then[0], 0.0, 1.0), bar.size.y)), UiTheme.GOOD)
 	row.draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(now[0], 0.0, 1.0), bar.size.y)), UiTheme.ACCENT)
 	var nf := UiTheme.font(true, true, true)
-	var x := 304.0 + UiTheme.text(row, Vector2(304, 104), now[1], 30, UiTheme.TEXT, nf)
+	var x := 256.0 + UiTheme.text(row, Vector2(256, 104), now[1], 28, UiTheme.TEXT, nf)
 	if lv < Game.UPGRADE_MAX:
-		UiTheme.text(row, Vector2(x + 8, 104), "› %s" % then[1], 30, UiTheme.GOOD, nf)
+		UiTheme.text(row, Vector2(x + 7, 104), "› %s" % then[1], 28, UiTheme.GOOD, nf)
 
 # ---------------------------------------------------------------- look
 

@@ -550,5 +550,11 @@ func _notification(what: int) -> void:
 		if OS.has_feature("mobile") and ((race != null and not race.is_net) or is_instance_valid(city)):
 			pause()
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and race == null and is_instance_valid(menu) and mp == null:
-		if not menu.handle_back():
-			get_tree().quit()
+		if not ConfirmBox.busy() and not menu.handle_back():
+			_ask_quit.call_deferred()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and race != null and is_instance_valid(race) and not race.is_net \
+			and race.hud != null and not race.hud.visible and race.state != "finished" and not get_tree().paused and not _busy:
+		pause.call_deferred()       # the flight over the grid: the HUD, which normally pauses, is still hidden
+
+func _ask_quit() -> void:
+	ConfirmBox.ask(self, "OYUNDAN ÇIKILSIN MI?", "İlerlemen kayıtlı, kaldığın yerden devam edersin.", func() -> void: get_tree().quit())

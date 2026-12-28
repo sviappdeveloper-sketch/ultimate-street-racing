@@ -2,6 +2,7 @@
 
 - **Godot Engine**: MIT lisansı. Oyun motoru olarak kullanılmaktadır. https://godotengine.org
 - **Saira Condensed** yazı tipi: SIL Open Font License 1.1 (OFL-1.1). Telif: The Saira Project Authors. Paket: `@fontsource/saira-condensed`.
+- **Oyuncu ve polis arabalarının gövde ve jant modelleri**: Unity Fan (https://sketchfab.com/unityfan777), yazarın kendi yayınında "public domain (CC0)" olarak verilmiştir: FREE Concept Car 002 02, 003, 004, 006, 011, 025, 038, 040, Ai based ConceptCar 049 ve 050. Sketchfab'ın kendi lisans alanında "SKETCHFAB Standard" görünür. Modeller `tools/car_import.py` ile ölçeklendi, sadeleştirildi, boyandı ve değiştirildi. Hiçbiri gerçek bir markanın arabası olarak sunulmaz.
 - Diğer tüm modeller ve dokular ile aşağıdaki listede yer almayan arayüz sesleri bu proje için hazırlanmıştır.
 
 ## Ses

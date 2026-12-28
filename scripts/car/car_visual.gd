@@ -993,12 +993,12 @@ static func _shared_mat(key: String) -> StandardMaterial3D:
 			m.emission = Color(0.55, 0.58, 0.68)
 			m.emission_energy_multiplier = 0.10
 		"rim_dark":
-			m.albedo_color = Color(0.17, 0.18, 0.21)
-			m.metallic = 0.6
+			m.albedo_color = Color(0.27, 0.285, 0.325)
+			m.metallic = 0.55
 			m.roughness = 0.30
 			m.emission_enabled = true
-			m.emission = Color(0.10, 0.11, 0.14)
-			m.emission_energy_multiplier = 0.10
+			m.emission = Color(0.12, 0.13, 0.165)
+			m.emission_energy_multiplier = 0.18
 		"rim_gold":
 			m.albedo_color = Color(0.72, 0.50, 0.17)
 			m.metallic = 0.85

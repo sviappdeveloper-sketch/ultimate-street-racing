@@ -70,11 +70,11 @@ void fragment() {
 	}
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(nv, 0.0)).xyz);
 	// tiny bevels would sparkle: fade the mirror where the normal turns within a pixel or two
-	float calm = 1.0 - 0.85 * smoothstep(0.25, 0.9, length(fwidth(n)));
+	float calm = 1.0 - smoothstep(0.12, 0.6, length(fwidth(n)));
 	vec3 v = normalize(wpos - CAMERA_POSITION_WORLD);
 	vec3 r = reflect(v, n);
-	float ndv = clamp(-dot(v, n), 0.0, 1.0);
-	float f = 0.05 + 0.95 * pow(1.0 - ndv, 6.0);
+	float ndv = abs(dot(v, n));
+	float f = 0.05 + 0.70 * pow(1.0 - ndv, 6.0);
 	vec3 e = fake_env(r, wpos);
 	if (studio > 0.0) {
 		e = mix(e, studio_env(r), studio);
@@ -102,10 +102,23 @@ void fragment() {
 	vec3 amb = mix(vec3(0.20, 0.15, 0.20), vec3(0.55, 0.60, 0.95), up);
 	// neutral mid paints (grey) need their own lift or they read as black in the dusk
 	base += col * 0.9 * smoothstep(0.025, 0.06, lum) * (1.0 - smoothstep(0.10, 0.2, lum));
+	if (studio > 0.0) {
+		// deep lacquer: a dark metallic base with a clear mirror on top, brightest where panels turn away
+		float flake = vnoise(lpos * 420.0) * calm;
+		vec3 deep = col * mix(0.26, 0.80, pow(ndv, 1.4)) * (0.92 + 0.22 * flake) * mix(0.45, 1.0, mirrored_sky);
+		float fr = 0.055 + 0.80 * pow(1.0 - ndv, 4.0);
+		NORMAL = nv;
+		ALBEDO = mix(base * 0.72, deep, studio);
+		METALLIC = 0.0;
+		ROUGHNESS = 0.45;
+		SPECULAR = 0.2;
+		EMISSION = (col * e * 0.36 * mix(0.35, 1.0, ndv) + e * fr * gl) * mix(0.25, 1.0, calm);
+	} else {
 	NORMAL = nv;
 	ALBEDO = base * 0.72;
 	METALLIC = 0.0;
 	ROUGHNESS = 0.42;
 	SPECULAR = 0.2;
 	EMISSION = base * amb * 0.07 + col * e * 0.20 * mix(0.5, 1.0, mirrored_sky) + (e * f * 0.4 + coat) * gl * calm;
+	}
 }
