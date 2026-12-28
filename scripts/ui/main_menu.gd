@@ -2,6 +2,7 @@ class_name MainMenu
 extends CanvasLayer
 ## The hub. The 3D showroom car stays visible behind it; every other menu page opens from here.
 
+signal quit_pressed
 signal start_race(opts: Dictionary)   ## opts like Game.race_opts, plus `event` or `chase`
 signal multiplayer_pressed
 signal look_changed                   ## read preview_look()
@@ -49,11 +50,18 @@ func _ready() -> void:
 
 	var gear := UiTheme.button("AYARLAR", open_settings, "", Vector2(200, 78))
 	_root.add_child(gear)
-	UiTheme.place(gear, Vector2(1, 0), Vector2(-232, 24), Vector2(200, 78))
+	# a visible way out as well as the phone's back button (iPhone apps have no exit)
+	var shift := 0.0
+	if not OS.has_feature("ios"):
+		var out := UiTheme.button("ÇIKIŞ", func() -> void: quit_pressed.emit(), "", Vector2(150, 78))
+		_root.add_child(out)
+		UiTheme.place(out, Vector2(1, 0), Vector2(-182, 24), Vector2(150, 78))
+		shift = -162.0
+	UiTheme.place(gear, Vector2(1, 0), Vector2(-232 + shift, 24), Vector2(200, 78))
 	_wallet = Control.new()
 	_wallet.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_wallet)
-	UiTheme.place(_wallet, Vector2(1, 0), Vector2(-552, 24), Vector2(300, 78))
+	UiTheme.place(_wallet, Vector2(1, 0), Vector2(-552 + shift, 24), Vector2(300, 78))
 	_wallet.draw.connect(UiScreen.paint_wallet.bind(_wallet))
 
 	_car_card = Control.new()

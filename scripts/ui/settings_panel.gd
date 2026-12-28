@@ -63,28 +63,23 @@ func _ready() -> void:
 	sheet.add_child(priv)
 	UiTheme.place(priv, Vector2.ZERO, Vector2(424, 606), Vector2(260, 72))
 
-	# version line; seven taps switch the developer's test mode (unlimited money)
-	var ver := Button.new()
-	ver.flat = true
-	ver.focus_mode = Control.FOCUS_NONE
-	ver.add_theme_font_size_override("font_size", 26)
-	ver.add_theme_color_override("font_color", UiTheme.MUTED)
-	ver.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var label := func() -> String:
-		return "Sürüm %s%s" % [Game.VERSION, "  ·  YÖNETİCİ MODU" if Game.is_admin() else ""]
-	ver.text = label.call()
-	var taps := [0, 0]
-	ver.pressed.connect(func() -> void:
-		var now := Time.get_ticks_msec()
-		taps[0] = taps[0] + 1 if now - taps[1] < 1500 else 1
-		taps[1] = now
-		if taps[0] >= 7 and not OS.has_feature("magaza"):
-			taps[0] = 0
+	# the developer's test mode (unlimited money): a plain switch, only in trial builds
+	if not OS.has_feature("magaza"):
+		var word := func() -> String: return "YÖNETİCİ: %s" % ("AÇIK" if Game.is_admin() else "KAPALI")
+		var adm := UiTheme.button(word.call(), Callable(), "Primary" if Game.is_admin() else "Ghost", Vector2(330, 72))
+		adm.pressed.connect(func() -> void:
 			Game.set_admin(not Game.is_admin())
 			Sfx.play("unlock")
-			ver.text = label.call())
+			adm.text = word.call()
+			adm.theme_type_variation = "Primary" if Game.is_admin() else "Ghost")
+		adm.add_theme_font_size_override("font_size", 30)
+		sheet.add_child(adm)
+		UiTheme.place(adm, Vector2.ZERO, Vector2(704, 606), Vector2(330, 72))
+	var ver := UiTheme.label("Sürüm %s" % Game.VERSION if OS.has_feature("magaza") else "Deneme sürümü 16", 26, UiTheme.MUTED, false, true)
+	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	ver.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	sheet.add_child(ver)
-	UiTheme.place(ver, Vector2.ZERO, Vector2(860, 610), Vector2(500, 64))
+	UiTheme.place(ver, Vector2.ZERO, Vector2(1050, 610), Vector2(310, 64))
 
 	show_tab(tab)
 	sheet.pivot_offset = Vector2(700, 348)

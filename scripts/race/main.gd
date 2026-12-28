@@ -207,6 +207,7 @@ func open_menu() -> void:
 		if is_instance_valid(show_car):
 			show_car.call("set_look", menu.preview_look()))
 	menu.garage.connect(_set_garage)
+	menu.quit_pressed.connect(_ask_quit)
 	if menu.has_signal("multiplayer_pressed"):
 		menu.connect("multiplayer_pressed", open_multiplayer)
 	Sfx.music("menu")

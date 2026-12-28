@@ -217,7 +217,8 @@ static func button(s: String, cb: Callable, variation := "", min_size := Vector2
 	press_fx(b)
 	b.pressed.connect(func() -> void:
 		Sfx.play("click")
-		cb.call())
+		if cb.is_valid():
+			cb.call())
 	return b
 
 ## Short squash on press.

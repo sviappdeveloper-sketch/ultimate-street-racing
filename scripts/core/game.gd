@@ -108,7 +108,7 @@ func record_key(track_id: String, o: Dictionary) -> String:
 func is_admin() -> bool:
 	return bool(seen.get("admin", false)) and not OS.has_feature("magaza")
 
-## Seven taps on the version line in the settings turn the developer's test mode on or off.
+## The YÖNETİCİ button in the settings of trial builds turns the developer's test mode on or off.
 func set_admin(on: bool) -> void:
 	if OS.has_feature("magaza"):
 		return

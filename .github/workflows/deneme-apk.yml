@@ -26,6 +26,10 @@ jobs:
           unzip -qo -j /tmp/t.tpz -d $T; rm /tmp/t.tpz
           mkdir -p android/build; unzip -qo $T/android_source.zip -d android/build
           echo -n 4.5.1.stable > android/.build_version; touch android/build/.gdignore
+          # Android 16 bu izin olmadan geri tusunu oyuna iletmez (hedef 36)
+          M=android/build/AndroidManifest.xml; [ -f $M ] || M=android/build/src/main/AndroidManifest.xml
+          sed -i -E 's/<application( |$)/<application android:enableOnBackInvokedCallback="false" /' $M
+          test "$(grep -c enableOnBackInvokedCallback $M)" = 1
           grep -nE "compileSdk|targetSdk|buildTools|ndkVersion" android/build/config.gradle
           sed -i -E 's/(compileSdk *: *)35/\136/; s/(targetSdk *: *)35/\136/' android/build/config.gradle
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;35.0.0" "build-tools;35.0.1" >/dev/null || true
