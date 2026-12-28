@@ -29,7 +29,7 @@ CARS = {
     "kivilcim": dict(src="cgvr/scene.gltf", L=4.50, H=1.18, rules=[(r"chrome.001", None), (r"Material.001", "light_rear"), (r"Material.002", "light_front")], wheel="cgvr", rim="rim_dark", tail=("center", 0.14), wing=0),
     "karayel": dict(src="gt.glb", L=4.70, H=1.19, rules=[(r"Material.010", "light_rear"), (r"Material.011", "light_brake"), (r"Material.007", "glass_dark"), (r"Material.009", "chrome"), (r"^metal|pattern|chrome", None)], wheel="ai050", rim="rim", tail=("none", 0.62), wing=0),
     "falkon": dict(src="c004/scene.gltf", L=4.52, H=1.16, rules=[(r"Material.006", "light_front"), (r"Material.00", None), (r"^metal|chrome|pattern", None)], wheel="ai049", rim="rim_gold", tail=("twin", 0.42), wing=1),
-    "golge": dict(src="ai049/scene.gltf", L=4.62, H=1.15, rules=[], wheel="ai049", rim="rim_dark", tail=("quad", 0.50), wing=0),
+    "golge": dict(src="ai049/scene.gltf", L=4.62, H=1.15, rules=[(r"chrome", None)], wheel="ai049", rim="rim_dark", tail=("quad", 0.50), wing=0),
     "atmaca": dict(src="cr/scene.gltf", L=4.50, H=1.20, rules=[], wheel="c025", rim="rim_gold", tail=("twin", 0.46), wing=0),
     "yildirim": dict(src="c025/scene.gltf", L=4.62, H=1.10, rules=[], wheel="ai050", rim="rim", tail=("center", 0.17), wing=2),
     "zirve": dict(src="ai050/scene.gltf", L=4.65, H=1.13, rules=[], wheel="ai050", rim="rim_dark", tail=("center", 0.18), wing=0),
@@ -126,6 +126,25 @@ def reduce(V, N, T, target):
     return np.array(pv), np.array(pn)
 
 
+def calm_normals(P, N, radius=0.028, same=0.93):
+    """evens out small wobbles of the shading normals; real creases (more than about 20 degrees) stay sharp"""
+    from scipy.spatial import cKDTree
+    key = np.round(np.hstack([P * 5000, N * 200])).astype(np.int64)
+    _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    inv = inv.reshape(-1); p, n = P[first], N[first].copy()
+    tree = cKDTree(p)
+    for _ in range(2):
+        out = np.empty_like(n)
+        for a in range(0, len(p), 4000):
+            d, i = tree.query(p[a:a + 4000], k=min(28, len(p)), distance_upper_bound=radius)
+            ok = np.isfinite(d); i = np.where(ok, i, 0)
+            q = n[i]; dot = np.einsum("ijk,ik->ij", q, n[a:a + 4000])
+            w = np.where(ok & (dot > same), np.exp(-(np.where(ok, d, 0) / (radius * 0.5)) ** 2), 0.0)
+            out[a:a + 4000] = np.einsum("ij,ijk->ik", w, q)
+        n = out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
+    return n[inv]
+
+
 def bary(p, a, b, c):
     v0, v1, v2 = b - a, c - a, p - a
     d00, d01, d11, d20, d21 = v0 @ v0, v0 @ v1, v1 @ v1, v2 @ v0, v2 @ v1
@@ -154,6 +173,12 @@ def classify(cfg, mat):
         if re.search(pat, mat):
             return cl
     return "black"
+
+
+def compact(V, N, T):
+    """drops vertices that no triangle uses: the width of a wheel is measured from what is left"""
+    used, inv = np.unique(T, return_inverse=True)
+    return V[used], N[used], inv.reshape(-1, 3)
 
 
 # ------------------------------------------------------------------------------------------- wheels
@@ -187,7 +212,7 @@ def wheel_source(key):
         elif re.search(r"Material.010", m): k = "tyre"
         else: k = "rim"
         out.setdefault(k, []).append(dict(V=d / R, N=p["N"], T=t))
-    _wheels[key] = {k: join(v) for k, v in out.items()}
+    _wheels[key] = {k: compact(*join(v)) for k, v in out.items()}
     return _wheels[key]
 
 
@@ -197,7 +222,7 @@ _red = {}
 def wheel_mesh(key, side, R, W, rim, lod):
     src = wheel_source(key)
     m = Mesh()
-    budget = {"rim": (2400, 460), "tyre": (700, 200), "chrome": (420, 110)}
+    budget = {"rim": (5000, 700), "tyre": (1800, 260), "chrome": (900, 130)}
     width = np.ptp(np.vstack([v[0] for v in src.values()])[:, 0])
     for k, (V, N, T) in src.items():
         id_ = (key, k, lod)
@@ -484,7 +509,121 @@ def split_livery(m, box):
         if a: put(m, k, a, b)
 
 
+# ------------------------------------------------------------------------------------------- what the eye can see
+def _directions(n=46):
+    k = np.arange(n) + 0.5; z = 1 - 2 * k / n; a = math.pi * (1 + 5 ** 0.5) * k
+    d = np.stack([np.sqrt(1 - z * z) * np.cos(a), np.sqrt(1 - z * z) * np.sin(a), z], 1)
+    return d[d[:, 2] > -0.55]
+
+
+def cull_hidden(joined):
+    """drops triangles that nobody can see from outside. The sources carry inner shells a millimetre under the skin;
+    after the reduction these used to poke through as torn edges, and they ate half of the triangle budget."""
+    solid_ = [k for k in joined if k != "glass"]
+    V, _, T = join([dict(V=joined[k][0], N=joined[k][1], T=joined[k][2]) for k in solid_])
+    tree = BVHTree.FromPolygons(V.tolist(), T.tolist())
+    D = _directions()
+    for k in list(joined):
+        if k == "glass":
+            continue
+        V, N, T = joined[k]; P = V[T]; c = P.mean(1)
+        n = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+        n *= np.where(np.einsum("ij,ij->i", n, N[T].sum(1)) < 0, -1, 1)[:, None]
+        w = n @ D.T
+        seen = np.zeros(len(T), bool)
+        for i in range(len(T)):
+            o = Vector(c[i] + n[i] * 0.0006)
+            for j in np.argsort(-w[i]):
+                if w[i, j] < 0.05:
+                    break
+                if tree.ray_cast(o, Vector(D[j]), 9.0)[0] is None:
+                    seen[i] = True
+                    break
+        # keep the neighbours too, so that no gap opens at the seams
+        vis = np.zeros(len(V), bool); vis[T[seen]] = True
+        keep = seen | vis[T].any(1)
+        print("   hidden", k, len(T), "->", int(keep.sum()))
+        if keep.any():
+            joined[k] = (V, N, T[keep])
+        else:
+            del joined[k]
+
+
+def led(m, cover, lod):
+    """daytime running light inside a dark headlight cover: a thin glowing line that follows the glass"""
+    V, T = cover
+    ry = Rays(V, T); xm = np.abs(V[T][:, :, 0]).max(); z0, z1 = V[T][:, :, 2].min(), V[T][:, :, 2].max()
+    n = 26 if lod == 0 else 8
+    for s in (-1, 1):
+        row = []
+        for x in np.linspace(0.50, 0.93, n) * xm * s:
+            hits = [(z, ry.front(x, z)) for z in np.linspace(z0, z1, 60)]
+            hits = [h for h in hits if h[1] is not None]
+            if not hits:
+                continue
+            za, zb = hits[0][0], hits[-1][0]
+            z = za + (zb - za) * 0.60; h = min(0.011, (zb - za) * 0.22)
+            ya, yb = ry.front(x, z - h), ry.front(x, z + h)
+            if ya is not None and yb is not None:
+                row.append((np.array([x, ya + 0.004, z - h]), np.array([x, yb + 0.004, z + h])))
+        pv = []
+        for (a, b), (c, d) in zip(row, row[1:]):
+            if abs(a[1] - c[1]) > 0.12:
+                continue
+            for t in ((a, c, d), (a, d, b)):
+                pv += t if np.cross(t[1] - t[0], t[2] - t[0])[1] > 0 else t[::-1]
+        if pv:
+            put(m, "light_front", [np.array(p) for p in pv], [np.array([0, 1.0, 0])] * len(pv))
+
+
+# ------------------------------------------------------------------------------------------- wheel arches
+def clear_arches(joined, hubs):
+    """no part of the body may stand inside a wheel, or it would cover the rim"""
+    for k, (V, N, T) in list(joined.items()):
+        bad = np.zeros(len(T), bool)
+        for hx, hy, R, W in hubs:
+            P = V[T]; c = P.mean(1)
+            d = np.hypot(c[:, 1] - hy, c[:, 2] - R)
+            far = np.hypot(P[:, :, 1] - hy, P[:, :, 2] - R).max(1)
+            inner = np.abs(c[:, 0]) > abs(hx) - W * 0.62
+            side = c[:, 0] * hx > 0
+            # paint only when it is wholly behind the tyre outline: a skirt over the wheel is part of the design
+            bad |= side & inner & ((far < R * 1.0) if k == "paint" else ((d < R * 1.05) | ((d < R * 1.18) & (c[:, 2] < 0.17) & (k in ("gloss", "glass_dark")))))
+        if bad.any():
+            print("   arch", k, int(bad.sum()))
+            joined[k] = (V, N, T[~bad])
+
+
+def arch_liner(m, ry, hx, hy, R, W, lod):
+    """dark housing round the tyre, so nothing behind it shows through"""
+    s = np.sign(hx); seg = 28 if lod == 0 else 10
+    r = R * 1.10; inn = abs(hx) - W * 0.5 - 0.09
+    rim = []
+    for k in range(seg + 1):
+        a = math.pi * (-0.06 + 1.12 * k / seg)
+        y, z = hy + math.cos(a) * r, max(R + math.sin(a) * r, 0.14)
+        h = ry.hit((s * 3, y, z), (-s, 0, 0))
+        out = min(abs(h[0]) - 0.035 if h is not None and h[0] * s > 0 else inn, abs(hx) + W * 0.5)
+        rim.append((y, z, max(out, inn)))
+    pv, pn = [], []
+    def tri(p, n):
+        p = [np.array(q, float) for q in p]; n = np.array(n, float); n /= np.linalg.norm(n)
+        if np.cross(p[1] - p[0], p[2] - p[0]) @ n < 0: p = p[::-1]
+        pv.extend(p); pn.extend([n] * 3)
+    for (y0, z0, o0), (y1, z1, o1) in zip(rim, rim[1:]):
+        n = (0, hy - (y0 + y1) / 2, R - (z0 + z1) / 2)
+        A, B, C, D = (s * inn, y0, z0), (s * inn, y1, z1), (s * o1, y1, z1), (s * o0, y0, z0)
+        if o0 > inn or o1 > inn:
+            tri((A, B, C), n); tri((A, C, D), n)
+        tri((A, B, (s * inn, hy, R * 0.6)), (s, 0, 0))
+    put(m, "black", pv, pn)
+
+
 # ------------------------------------------------------------------------------------------- one car
+_seen = {}
+LED = ("poyraz", "kivilcim", "atmaca", "yildirim")
+
+
 def build(name, lod, budget):
     cfg = CARS[name]
     P = fetch(cfg["src"])
@@ -520,9 +659,22 @@ def build(name, lod, budget):
         for p in g:
             p["V"] = place(p["V"]); n = p["N"] / S; p["N"] = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
     joined = {k: join(g) for k, g in groups.items()}
+    cover = [p for g in groups.values() for p in g if re.search(r"headlight_?[cC]over", p["mat"])]
+    if cover:
+        cover = (lambda q: (q[0], q[2]))(join(cover))
     if name == "atmaca":                              # arch liners reach over the wings
         V, N, T = joined["black"]; c = V[T].mean(1)
         joined["black"] = (V, N, T[~((c[:, 2] > 0.58) & (np.abs(c[:, 0]) > 0.55))])
+    hubs = []
+    for s in (-1, 1):
+        for ai in (0, 1):
+            y, R, hx = ax[ai]; W = 0.29 if ai == 0 else 0.33
+            hubs.append((s * (min(hx * sx, 1.02) - W / 2), (y - mid) * sy, R * min(sy, sz), W))
+    clear_arches(joined, hubs)
+    if name not in _seen:
+        cull_hidden(joined)
+        _seen[name] = joined
+    joined = dict(_seen[name])
     allV, _, allT = join([dict(V=v[0], N=v[1], T=v[2]) for k, v in joined.items()])
     ry = Rays(allV, allT)
     m = Mesh()
@@ -531,9 +683,18 @@ def build(name, lod, budget):
     target = {}
     for k in sorted(have, key=lambda k: have[k] / share[k]):     # small groups first, what they leave goes to the others
         t = min(have[k], int(left * share[k] / sum(share[j] for j in have if j not in target)))
+        if k != "paint":
+            t = min(t, int(budget * share[k] * 1.6))       # what small groups leave over belongs to the paint
         target[k] = t; left -= t
     for k, (V, N, T) in joined.items():
-        put(m, {"gloss": "glass_dark"}.get(k, k), *[list(x) for x in reduce(V, N, T, target[k])])
+        pv, pn = reduce(V, N, T, target[k])
+        if k in ("paint", "gloss", "glass", "glass_dark", "accent"):
+            pn = calm_normals(pv, pn, 0.028 if lod == 0 else 0.06)
+        put(m, {"gloss": "glass_dark"}.get(k, k), list(pv), list(pn))
+    if name in LED:
+        led(m, cover, lod)
+    for h in hubs:
+        arch_liner(m, ry, *h, lod)
     wings = [Mesh(), Mesh(), Mesh()]
     info = dress(m, wings, ry, cfg, name, ax, lod)
     band = {"poyraz": (0.20, 0.56, 0.52, 0.5), "doruk": (0.20, 0.58, 0.60, 0.35), "karayel": (0.24, 0.55, 0.58, 0.6), "devriye": (0.24, 0.55, 0.58, 0.6), "falkon": (0.24, 0.60, 0.50, 0.8),
@@ -549,7 +710,7 @@ def build(name, lod, budget):
     nodes = [("body", m, (0, 0, 0))] + [("wing%d" % i, w if w.tri_count() else None, (0, 0, 0)) for i, w in enumerate(wings)]
     for n, sd, ai in (("fl", -1, 0), ("fr", 1, 0), ("rl", -1, 1), ("rr", 1, 1)):
         y, R, hx = ax[ai]
-        y = (y - mid) * sy; R = R * (sy + sz) / 2; W = 0.29 if ai == 0 else 0.33
+        y = (y - mid) * sy; R = R * min(sy, sz); W = 0.29 if ai == 0 else 0.33
         hub = min(hx * sx, 1.02) - W / 2
         nodes.append(("wheel_" + n, wheel_mesh(cfg["wheel"], sd, R, W, cfg["rim"], lod), (sd * hub, y, R)))
         nodes.append(("caliper_" + n, caliper(lod, sd, R, W, y > 0), (sd * hub, y, R)))
@@ -568,6 +729,6 @@ if __name__ == "__main__":
     carlib.MATS["gloss"] = ((0.008, 0.009, 0.011), 0.3, 0.12, None)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for name in sys.argv[2:] or CARS:
-        for lod, suf, bud in ((0, "", 44000), (1, "_lod1", 6500)):
+        for lod, suf, bud in ((0, "", 104000), (1, "_lod1", 8500)):
             _nodes = build(name, lod, bud)
             write_glb(os.path.join(OUT, name + suf + ".glb"), _nodes)

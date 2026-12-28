@@ -60,7 +60,7 @@ func _fill() -> void:
 		["DEVAM ET", func() -> void: resume.emit(), "Primary"],
 		["YENİDEN BAŞLAT", func() -> void: restart.emit(), "Ghost"],
 		["AYARLAR", _open_settings, "Ghost"],
-		["ANA MENÜ", func() -> void: quit.emit(), "Ghost"],
+		["ANA MENÜ", _ask_quit, "Ghost"],
 	]
 	if _is_net:
 		items.remove_at(1)
@@ -99,7 +99,12 @@ func _close_settings() -> void:
 		_settings = null
 	_root.visible = true
 
+func _ask_quit() -> void:
+	ConfirmBox.ask(self, "YARIŞTAN ÇIKILSIN MI?", "Yarış devam ediyor, sen ayrılırsın." if _is_net else "Bu yarıştaki ilerlemen silinir.", func() -> void: quit.emit())
+
 func _back() -> void:
+	if ConfirmBox.busy():
+		return
 	# the press that opened this menu must not close it again
 	if not visible or Time.get_ticks_msec() - _shown_at < 250:
 		return

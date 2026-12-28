@@ -13,6 +13,7 @@ func _ready() -> void:
 	while m.menu == null: await frames(1)
 	await frames(10)
 	GarageScreen.tab = 0
+	GarageScreen.spin = Vector2(2.3, 0.1)
 	m.menu.open_garage()
 	await frames(20)
 	await shot("a")

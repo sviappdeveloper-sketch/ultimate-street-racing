@@ -277,6 +277,8 @@ func _choose(kind: String) -> void:
 
 ## True when the back button was used up closing an overlay (the app must not quit then).
 func handle_back() -> bool:
+	if ConfirmBox.busy():
+		return true
 	# the app and this node both pass the press on; it counts once
 	if Engine.get_process_frames() == _back_frame:
 		return _back_used

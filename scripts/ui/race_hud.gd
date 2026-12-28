@@ -1010,8 +1010,9 @@ func _input(e: InputEvent) -> void:
 			cycle_camera()
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_inside_tree() and visible and _pause.visible:
-		_request_pause()
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_inside_tree() and visible and _pause.visible and not ConfirmBox.busy() and not get_tree().paused:
+		# deferred: the tree is locked while it hands the press round, a menu could not be added now
+		_request_pause.call_deferred()
 
 func cycle_camera() -> void:
 	Sfx.play("click")

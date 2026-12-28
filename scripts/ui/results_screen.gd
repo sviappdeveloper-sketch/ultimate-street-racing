@@ -360,6 +360,8 @@ func _paint_row(c: Control, r: Dictionary) -> void:
 
 ## Back ends the talk first; pressed again it leaves the results.
 func handle_back() -> void:
+	if ConfirmBox.busy():
+		return
 	if dialogue:
 		# the talk before the next race is dropped: back never starts a race
 		if _next_talk:

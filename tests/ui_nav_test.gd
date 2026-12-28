@@ -281,7 +281,14 @@ func _multiplayer() -> void:
 		await _back(android, "TAMAM")
 		_ok("lobby options close first (%s)" % _way(android), mp.page == "lobby" and not mp._options.visible)
 		await _back(android, "AYRIL")
+		_ok("leaving a room asks first (%s)" % _way(android), ConfirmBox.current != null and mp.page == "lobby")
+		await _back(android, "HAYIR")
+		await get_tree().create_timer(0.2).timeout
+		_ok("no keeps the room (%s)" % _way(android), ConfirmBox.current == null and mp.page == "lobby")
+		await _back(android, "AYRIL")
+		await _press("EVET")
 		_ok("leaving the lobby (%s)" % _way(android), mp.page == "choose")
+		await get_tree().create_timer(0.2).timeout
 		await _back(android)
 		_ok("multiplayer closed", mp == null)
 		_at_hub("multiplayer " + _way(android))
@@ -297,6 +304,17 @@ func _pause() -> void:
 		_ok("pause settings open", p._settings != null)
 		await _back(android, "TAMAM")
 		_ok("back leaves the settings only (%s)" % _way(android), p._settings == null and resumed[0] == 0)
+		var left := [0]
+		p.quit.connect(func() -> void: left[0] += 1)
+		await _press("ANA MENÜ")
+		_ok("leaving a race asks first", ConfirmBox.current != null and left[0] == 0)
+		await _back(android, "HAYIR")
+		await get_tree().create_timer(0.2).timeout
+		_ok("no stays in the pause menu (%s)" % _way(android), ConfirmBox.current == null and left[0] == 0 and resumed[0] == 0)
+		await _press("ANA MENÜ")
+		await _press("EVET")
+		_ok("yes leaves once", left[0] == 1)
+		await get_tree().create_timer(0.2).timeout
 		await _back(android, "DEVAM ET")
 		_ok("back resumes (%s)" % _way(android), resumed[0] == 1)
 		p.queue_free()

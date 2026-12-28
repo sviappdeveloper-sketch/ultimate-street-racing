@@ -1,4 +1,4 @@
-name: Deneme APK (imzasiz, test reklamli)
+name: Deneme APK (imzasiz, reklamsiz)
 # Imza anahtari burada yok: paket imzasiz derlenir, "deneme-derleme" dalina parca parca konur, imza disarida atilir.
 on:
   push:
@@ -28,7 +28,6 @@ jobs:
           echo -n 4.5.1.stable > android/.build_version; touch android/build/.gdignore
           grep -nE "compileSdk|targetSdk|buildTools|ndkVersion" android/build/config.gradle
           sed -i -E 's/(compileSdk *: *)35/\136/; s/(targetSdk *: *)35/\136/' android/build/config.gradle
-          python3 android_eklenti/kur.py ca-app-pub-3940256099942544~3347511713
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;35.0.0" "build-tools;35.0.1" >/dev/null || true
           mkdir -p $HOME/.config/godot
           printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > $HOME/.config/godot/editor_settings-4.5.tres

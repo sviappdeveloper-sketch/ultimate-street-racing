@@ -600,6 +600,8 @@ func _lobby() -> void:
 	net._go("lobby")
 	_ok("back in the lobby after the race", m.visible and m.page == "lobby")
 	m.back()
+	ConfirmBox.current.yes_button.pressed.emit()
+	await get_tree().create_timer(0.2).timeout
 	_ok("AYRIL leaves to choose", m.page == "choose" and net.state == "idle")
 
 	# join with errors

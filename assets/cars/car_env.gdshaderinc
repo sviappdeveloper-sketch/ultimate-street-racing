@@ -7,7 +7,7 @@ vec3 fake_env(vec3 r, vec3 wp) {
 	float sd = max(dot(r, normalize(SUN)), 0.0);
 	sky += vec3(1.0, 0.55, 0.25) * (pow(sd, 5.0) * 0.8 + pow(sd, 60.0) * 3.0);
 	vec3 ground = mix(vec3(0.10, 0.08, 0.13), vec3(0.28, 0.17, 0.16), smoothstep(-0.5, 0.0, h));
-	vec3 c = mix(ground, sky, smoothstep(-0.04, 0.05, h));
+	vec3 c = mix(ground, sky, smoothstep(-0.10, 0.12, h));
 	// lit windows and shops as a broken band just above the horizon
 	float az = atan(r.x, r.z) * 7.0 + (wp.x + wp.z) * 0.05;
 	float band = smoothstep(0.02, 0.06, h) * (1.0 - smoothstep(0.16, 0.24, h));
@@ -22,28 +22,21 @@ vec3 fake_env(vec3 r, vec3 wp) {
 	return c;
 }
 
-// Showroom: a dark studio with long soft boxes overhead and tall light panels at the sides,
-// the classic look that draws the body lines as bright stripes.
+// Showroom: one large soft box overhead, a long light panel along each flank and a low horizon glow.
+// Edges are wide and soft on purpose: they draw the shape of the panels without showing their triangles.
 vec3 studio_env(vec3 r) {
 	float h = r.y;
-	vec3 c = mix(vec3(0.03, 0.032, 0.04), vec3(0.16, 0.17, 0.2), smoothstep(-0.25, 0.35, h));
-	if (h > 0.08) {
-		vec2 p = r.xz / h * 4.0;
-		float strip = 0.0;
-		for (int i = -1; i <= 1; i++) {
-			float x = abs(p.x - float(i) * 1.6);
-			strip += smoothstep(0.42, 0.18, x) * smoothstep(3.6, 2.6, abs(p.y));
-		}
-		c += vec3(0.92, 0.96, 1.0) * strip * 2.6;
+	vec3 c = mix(vec3(0.020, 0.022, 0.030), vec3(0.11, 0.125, 0.16), smoothstep(-0.35, 0.5, h));
+	if (h > 0.05) {
+		vec2 p = abs(r.xz) / h * 4.0;
+		float box = smoothstep(2.6, 0.9, p.x) * smoothstep(5.2, 2.6, p.y);
+		float slit = 1.0 - 0.55 * smoothstep(0.42, 0.12, abs(p.x - 0.75));
+		c += vec3(0.90, 0.95, 1.0) * box * slit * 1.35;
 	}
-	float az = atan(r.x, r.z);
-	for (int k = 0; k < 4; k++) {
-		float a = -2.2 + float(k) * 1.47;
-		float d = abs(mod(az - a + 3.14159, 6.28318) - 3.14159);
-		float panel = smoothstep(0.16, 0.06, d) * smoothstep(0.6, 0.4, abs(h - 0.1));
-		c += mix(vec3(1.0, 0.82, 0.62), vec3(0.7, 0.82, 1.0), float(k % 2)) * panel * 2.4;
-	}
-	// the glossy floor mirrors a little of the light
-	c += vec3(0.5, 0.55, 0.65) * smoothstep(-0.05, -0.3, h) * 0.03;
+	float side = smoothstep(0.35, 0.85, abs(r.x));
+	float panel = smoothstep(0.03, 0.16, h) * smoothstep(0.52, 0.26, h);
+	c += mix(vec3(1.0, 0.84, 0.66), vec3(0.72, 0.84, 1.0), smoothstep(-0.4, 0.4, r.x)) * side * panel * 1.25;
+	float ends = smoothstep(0.55, 0.95, abs(r.z)) * smoothstep(0.0, 0.12, h) * smoothstep(0.40, 0.2, h);
+	c += vec3(0.85, 0.92, 1.0) * ends * 0.7;
 	return c;
 }
