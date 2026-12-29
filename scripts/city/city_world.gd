@@ -1123,6 +1123,7 @@ func _dead_end_barriers() -> void:
 
 # ---------------------------------------------------------------- closures: fence and arrow boards
 
+var guide_spans := []
 var _arrows := Geo.new()
 var _arrow_mat: ShaderMaterial
 
@@ -1232,6 +1233,83 @@ func _commit() -> void:
 
 # ---------------------------------------------------------------- a race on a city route
 
+## Where the racing line passes the mouth of a barred street: [[side, from s, to s]].
+func _mouth(c: Vector3, d: Vector3, off: float, hw: float) -> Array:
+	var at := c + d * off
+	var right := Vector3(-d.z, 0, d.x)
+	var q := track.project(at, -1)
+	var side := 1.0 if q[1] >= 0.0 else -1.0
+	var s0: float = q[0]
+	var out := [side, s0, s0]
+	for dir: float in [-1.0, 1.0]:
+		var k := 0.0
+		while k < 60.0:
+			var p := track.frame(s0 + dir * k, side * (track.half_width(s0 + dir * k) + 0.55)).origin
+			if absf((p - at).dot(right)) > hw + 3.0:
+				break
+			k += 1.0
+		out[1 if dir < 0.0 else 2] = s0 + dir * k
+	return [out]
+
+## Side streets that are closed for the race: one unbroken barrier that bends with the road past the
+## opening, black and white blocks along its foot and lit arrows above it that run in the driving direction.
+func _guides(g: Geo, spans: Array) -> void:
+	spans.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
+	var joined := []
+	for q: Array in spans:
+		if not joined.is_empty() and joined[-1][0] == q[0] and q[1] <= joined[-1][2] + 9.0:
+			joined[-1][2] = maxf(joined[-1][2], q[2])
+		else:
+			joined.append(q.duplicate())
+	var tan_ := Color(0.62, 0.58, 0.50)
+	var white := Color(0.90, 0.90, 0.88)
+	var black := Color(0.035, 0.035, 0.04)
+	var n := 0
+	for q: Array in joined:
+		var side: float = q[0]
+		var len_: float = q[2] - q[1]
+		var parts := maxi(4, int(ceil(len_ / 1.5)))
+		var prev := track.frame(q[1], side * (track.half_width(q[1]) + 0.55))
+		for k in parts:
+			var s: float = q[1] + len_ * (k + 1) / parts
+			var next := track.frame(s, side * (track.half_width(s) + 0.55))
+			var a := prev.origin
+			var b := next.origin
+			var z := (a - b)
+			var l := z.length()
+			z /= l
+			var x := Vector3.UP.cross(z).normalized()
+			var up := z.cross(x)
+			var bs := Basis(x, up, z)
+			var m := (a + b) * 0.5
+			# concrete, wide at the foot
+			g.box(Transform3D(bs, m + up * 0.20), Vector3(0.62, 0.40, l + 0.02), tan_ * 0.85, NO_LIT)
+			g.box(Transform3D(bs, m + up * 0.68), Vector3(0.30, 0.62, l + 0.02), tan_, NO_LIT)
+			# the striped band on the side of the road
+			var face := -side
+			g.box(Transform3D(bs, m + up * 0.62 + x * face * 0.165), Vector3(0.05, 0.44, l), white if k % 2 == 0 else black, Vector2(0.55 if k % 2 == 0 else 0.0, 0.5))
+			g.box(Transform3D(bs, m + up * 1.02), Vector3(0.10, 0.05, l), Color(1.0, 0.62, 0.12), Vector2(2.4, 0.5))
+			if k % 2 == 1:
+				_guide_arrow(g, m - x * face * 0.35, -z, x * face, k / 2, n)
+			prev = next
+		n += 1
+	stats["guides"] = n
+	guide_spans = joined
+
+## One lit chevron on a post, turned half towards the approaching driver.
+func _guide_arrow(g: Geo, at: Vector3, fwd: Vector3, to_road: Vector3, order: int, n: int) -> void:
+	var nn := (to_road - fwd * 1.1).normalized()
+	var vx := Vector3.UP.cross(nn).normalized()
+	var b := Basis(vx, Vector3.UP, nn)
+	g.box(Transform3D(b, at + Vector3(0, 1.0, 0) - nn * 0.08), Vector3(0.10, 2.0, 0.10), Color(0.15, 0.15, 0.17), NO_LIT)
+	g.box(Transform3D(b, at + Vector3(0, 2.05, 0) - nn * 0.04), Vector3(1.42, 1.42, 0.06), Color(0.03, 0.03, 0.035), Vector2(0, 0.5))
+	var c := at + Vector3(0, 2.05, 0)
+	var w := vx * 0.66
+	var h := Vector3(0, 0.66, 0)
+	var u := 0.0 if vx.dot(fwd) >= 0.0 else 1.0
+	_arrows.quad(c - w - h, c + w - h, c + w + h, c - w + h, Color.WHITE, Vector2(order % 5, fposmod(n * 0.29, 1.0)),
+		Vector2(u, 1), Vector2(1.0 - u, 1), Vector2(1.0 - u, 0), Vector2(u, 0))
+
 ## Turn part of the city into a closed race course: the route's side streets are barred,
 ## a start gantry, a chequered line and checkpoint arches go up, nitro canisters along the lap.
 func setup_route(t: TrackData, def: Dictionary) -> void:
@@ -1240,8 +1318,7 @@ func setup_route(t: TrackData, def: Dictionary) -> void:
 	for e in def.get("edges", []):
 		on[int(e)] = true
 	var g := Geo.new()
-	var red := Color(0.80, 0.08, 0.06)
-	var white := Color(0.92, 0.92, 0.90)
+	var spans := []
 	var bars := 0
 	for nf in def.get("junctions", []):
 		var i := int(nf)
@@ -1252,20 +1329,9 @@ func setup_route(t: TrackData, def: Dictionary) -> void:
 			if on.has(e):
 				continue
 			var d := _dir(e, map.ea[e] == i)
-			var right := Vector3(-d.z, 0, d.x)
-			var hw: float = map.ehw[e] + CityMap.WALK
-			var at := c + d * (_jr[i] + 1.2)
-			at.y = map.height_at(e, (_jr[i] + 1.2) / map.edge_len(e) if map.ea[e] == i else 1.0 - (_jr[i] + 1.2) / map.edge_len(e))
-			var b := Basis(right, Vector3.UP, -d)
-			var n := int(ceil(hw * 2.0 / 2.0))
-			for k in n:
-				var x := -hw + (k + 0.5) * (hw * 2.0 / n)
-				var col := red if k % 2 == 0 else white
-				g.box(Transform3D(b, at + right * x + Vector3(0, 0.45, 0)), Vector3(hw * 2.0 / n - 0.08, 0.9, 0.7), col, NO_LIT)
-				g.box(Transform3D(b, at + right * x + Vector3(0, 0.98, 0)), Vector3(0.24, 0.16, 0.24), Color(1.0, 0.55, 0.1), Vector2(3.0, 0.5))
-			_fence(g, b, at + d * 0.3, hw)
-			_arrow_board(g, b, at + d * 0.45, hw, _route_side(c, right), fposmod(bars * 0.29, 1.0))
+			spans.append_array(_mouth(c, d, _jr[i] + 1.2, map.ehw[e] + CityMap.WALK))
 			bars += 1
+	_guides(g, spans)
 	_commit_arrows()
 	_gantry(g)
 	_start_line(g)
