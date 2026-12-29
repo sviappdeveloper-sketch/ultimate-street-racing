@@ -31,6 +31,8 @@ var place_name := "İstanbul"
 var repair: CityRepair
 var district := ""
 var traffic: CityTraffic
+var mission: CityMission     # chase nights with a place to reach
+var _tip_t := 0.0
 var heat := 0
 var bust := 0.0
 var escape := 0.0
@@ -73,7 +75,7 @@ var friends := {}            # slot -> Friend
 var _grid: Array = []
 var _pose_tick := 0
 
-func setup(o: Dictionary, prebuilt_map: CityMap = null) -> void:
+func setup(o: Dictionary, prebuilt_map: CityMap = null, prebuilt_world: CityWorld = null) -> void:
 	opts = Game.RACE_DEFAULTS.duplicate()
 	opts.merge(o, true)
 	night = str(opts.get("mode", "")) == "kacak"
@@ -82,10 +84,15 @@ func setup(o: Dictionary, prebuilt_map: CityMap = null) -> void:
 	map = prebuilt_map
 	if map == null:
 		map = CityMap.new()
-		map.build()
-	world = CityWorld.new()
+		if night:
+			map.build_country()
+		else:
+			map.build()
+	world = prebuilt_world
+	if world == null:
+		world = CityWorld.new()
+		world.build(map, str(opts.get("tod", "gece")), str(opts.get("weather", "acik")))
 	add_child(world)
-	world.build(map, str(opts.get("tod", "gece")), str(opts.get("weather", "acik")))
 	var my_car := str(opts.get("car", ""))
 	var stats := Game.my_stats()
 	if my_car != "":
@@ -142,6 +149,22 @@ func setup(o: Dictionary, prebuilt_map: CityMap = null) -> void:
 		title = str(opts.get("title", ""))
 		objective = Career.kacak_goal_text(str(opts.get("goal", "kac")), int(opts.get("goal_n", 0)))
 		traffic.goal_ok = _goal_met
+		if str(opts.get("goal", "")) in ["paket", "yaris"]:
+			mission = CityMission.new()
+			add_child(mission)
+			mission.setup(map, self, str(opts.goal), int(opts.get("goal_n", 1)), int(opts.get("heat", 1)), int(opts.get("seed", 0)))
+			mission.event.connect(_on_mission)
+			mission.begin()
+			_prev = _pose()
+			_curr = _prev
+			for a in traffic.agents:
+				if not a.racer:
+					traffic._spawn(a, 70.0 if not a.cop else 110.0, CityTraffic.NEAR * 0.85)
+			var mb := MissionBoard.new()
+			mb.mission = mission
+			hud._root.add_child(mb)
+			UiTheme.place(mb, Vector2(0.5, 0), Vector2(-260, 18), Vector2(520, 92))
+			minimap.mission = mission
 		traffic.start_chase(int(opts.get("heat", 1)))
 	Sfx.ambience({"yagmur": "rain", "firtina": "storm", "kar": "wind"}.get(str(opts.weather), ""))
 	district = CityMap.district_of(player.pos.x, player.pos.z)
@@ -334,6 +357,14 @@ func _physics_process(_dt: float) -> void:
 		chase_phase = traffic.phase
 		search = traffic.search_circle()
 		mode = "kacak" if heat > 0 or night else "serbest"
+	if mission and state == "racing":
+		mission.step(TICK)
+		# on the way to a place the police never lose the trail for long
+		_tip_t = _tip_t + TICK if chase_phase == "cooldown" else 0.0
+		if _tip_t > 9.0:
+			_tip_t = 0.0
+			traffic.tip_off()
+			hud.toast("İHBAR VAR  ·  YERİN BİLDİRİLDİ")
 	time += TICK
 	if is_net:
 		_send_pose()
@@ -368,6 +399,37 @@ func _process(dt: float) -> void:
 			district = d
 			place_name = d
 			hud.toast(UiTheme.upper(d))
+
+func _on_mission(kind: String, text: String) -> void:
+	if kind in ["picked", "dropped"]:
+		player.hp = minf(1.0, player.hp + 0.3)
+	match kind:
+		"picked":
+			hud.shout("PAKET SENDE!")
+			hud.toast("TESLİM YERİNE GÖTÜR")
+			Sfx.play("unlock")
+		"dropped":
+			hud.shout("TESLİM EDİLDİ")
+			hud.toast("SIRADAKİ ADRES  ·  %s KALDI" % text)
+			Sfx.play("unlock")
+		"guards":
+			hud.toast("O BÖLGE POLİS DOLU!  ARALARINDAN SÜZÜL" if mission.kind == "paket" else "VARIŞTA POLİS BEKLİYOR!")
+		"wake":
+			traffic.heat_xp = maxf(traffic.heat_xp, traffic.heat - 0.6)
+		"beep":
+			Sfx.play("click", 0.9, 1.3)
+		"rival_in":
+			hud.toast("%s VARIŞA ULAŞTI" % UiTheme.upper(text))
+		"late":
+			hud.shout("SÜRE DOLDU")
+			_finish_night(false, "sure")
+		"beaten":
+			hud.shout("%s. OLDUN" % text)
+			_finish_night(false, "gec")
+		"done":
+			hud.shout("GÖREV TAMAM!" if mission.kind == "paket" else "KAZANDIN!")
+			Sfx.play("unlock")
+			traffic._end("done")
 
 ## Called by the city traffic when the police chase changes.
 func on_chase(kind: String, text: String, at: Variant = null) -> void:
@@ -419,6 +481,9 @@ func on_chase(kind: String, text: String, at: Variant = null) -> void:
 			Sfx.music("free")
 			if night:
 				_finish_night(false)
+		"done":
+			Sfx.music("free")
+			_finish_night(true)
 		"escaped":
 			hud.toast("KAÇTIN!  +%s KELLE" % UiTheme.num(int(text)))
 			Sfx.play("unlock")
@@ -428,6 +493,8 @@ func on_chase(kind: String, text: String, at: Variant = null) -> void:
 
 ## The night's own goal: met once the bounty or the takedowns are there.
 func _goal_met() -> bool:
+	if mission:
+		return false
 	var n := int(opts.get("goal_n", 0))
 	match str(opts.get("goal", "kac")):
 		"odul":
@@ -436,27 +503,31 @@ func _goal_met() -> bool:
 			return traffic.takedowns >= n
 	return true
 
-func _finish_night(won: bool) -> void:
+func _finish_night(won: bool, why := "yakalandin") -> void:
 	if _emitted:
 		return
 	_emitted = true
 	state = "finished"
 	traffic.triggers = false
 	hud.controls.set_active(false)
+	if not won and why != "yakalandin":
+		traffic._end("caught_quiet")
 	var sum := traffic.summary()
 	var bounty := int(sum.get("bounty", 0))
 	var start_heat := int(opts.get("heat", 1))
 	var line := 3000 * start_heat
 	if str(opts.get("goal", "")) == "odul":
 		line = int(int(opts.get("goal_n", 0)) * 1.5)
+	elif mission:
+		line = 0 if mission.time_left > 12.0 or mission.kind == "yaris" else 1 << 40
 	Game.stats.distance += player.odo / 1000.0
 	if won:
 		Game.stats.escapes += 1
 	Game.save()
 	var res := {"place": 1 if won else 2, "time": time, "score": bounty if won else 0, "margin": 0.0,
-		"verdict": "kactin" if won else "yakalandin", "hp": player.hp, "left": 0.0, "escaped": won and bounty >= line}
+		"verdict": "kactin" if won else why, "hp": player.hp, "left": 0.0, "escaped": won and bounty >= line}
 	var rows := [{"pos": 1, "name": Game.settings.player, "color": Game.paint_color(), "is_player": true, "time": time, "best_lap": -1.0, "out": false, "left": false}]
-	var info := {"track": "Açık İstanbul", "new_record": false, "mode": "kacak", "is_net": false, "verdict": res.verdict,
+	var info := {"goal": str(opts.get("goal", "")), "track": "İstanbul dışı" if map.country else "Açık İstanbul", "new_record": false, "mode": "kacak", "is_net": false, "verdict": res.verdict,
 		"score": bounty, "opts": opts, "place": res.place, "chase_sum": sum}
 	info.merge(Career.finish(opts, res), true)
 	# a moment to see it happen before the results
@@ -634,8 +705,68 @@ func _edge_of(u: int, v: int) -> int:
 			return e
 	return -1
 
+## Test driver for the nights with a place to reach: follows the route at a careful pace.
+var ap_pace := 1.0
+func _drive_mission() -> void:
+	var c := player
+	var way := mission.route(320.0)
+	var v := c.vel.length()
+	var aim := CityMission._ahead(way, 9.0 + v * 0.42)
+	var far := CityMission._ahead(way, 26.0 + v * 1.2)
+	# keep to the right, and choose the freest line past whatever is coming
+	var f := c.forward()
+	var r := Vector3(-f.z, 0, f.x)
+	var hw: float = map.ehw[c.edge] if c.edge >= 0 else 8.0
+	var road := far - c.pos
+	road.y = 0.0
+	road = road.normalized()
+	var rr := Vector3(-road.z, 0, road.x)
+	var things := []
+	for a in traffic.agents:
+		if not a.car.out:
+			things.append([a.car.pos, a.car.vel, 2.9])
+	for b: Dictionary in traffic._blocks:
+		for o: Node3D in b.get("nodes", []):
+			things.append([o.global_position, Vector3.ZERO, 2.9])
+	var best := 0.0
+	var best_cost := 1.0e9
+	for k in 9:
+		var lat := lerpf(-hw + 2.2, hw - 2.2, k / 8.0)
+		var line := aim + rr * lat
+		var cost := absf(lat - hw * 0.28) * 0.12
+		for o: Array in things:
+			var rel: Vector3 = o[0] - c.pos
+			var ahead := rel.dot(road)
+			var close := v - (o[1] as Vector3).dot(road)
+			if ahead < -2.0 or close < 1.0 or ahead / close > 2.2:
+				continue
+			var when := ahead / close
+			var lat_o: float = ((o[0] as Vector3) + (o[1] as Vector3) * when - aim).dot(rr)
+			var miss := absf(lat_o - lat)
+			if miss < float(o[2]):
+				cost += (float(o[2]) - miss) * (3.0 - when)
+		if cost < best_cost:
+			best_cost = cost
+			best = lat
+	aim += rr * best
+	var to := aim - c.pos
+	var diff := wrapf(atan2(-to.x, -to.z) - c.yaw, -PI, PI)
+	var bend := absf(wrapf(atan2(-(far.x - c.pos.x), -(far.z - c.pos.z)) - c.yaw, -PI, PI))
+	var want := 52.0 * ap_pace
+	want = lerpf(want, 23.0, clampf((bend - 0.12) / 0.55, 0.0, 1.0))
+	if mission.kind == "paket" and mission.distance() < 60.0:
+		want = minf(want, 20.0)
+	_input.steer = clampf(-diff * 2.5, -1.0, 1.0)
+	_input.throttle = clampf((want - v) * 0.5, 0.0, 1.0)
+	_input.brake = clampf((v - want) * 0.2, 0.0, 0.9)
+	_input.nitro = c.nitro > 40.0 and bend < 0.08 and v > 30.0 and ap_pace > 0.95
+	_input.reset = false
+
 ## Test driver: heads for the next junction, then takes a random road from there.
 func _drive_self() -> void:
+	if mission and mission.active:
+		_drive_mission()
+		return
 	if _ap_node < 0 or Vector2(player.pos.x - _ap_target.x, player.pos.z - _ap_target.z).length() < 12.0:
 		var e := player.edge
 		if e < 0:

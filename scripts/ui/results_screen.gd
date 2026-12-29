@@ -225,7 +225,10 @@ func verdict(place: int, info: Dictionary) -> String:
 	var mode := str(info.get("mode", "klasik"))
 	match mode:
 		"kacak":
-			return "KAÇTIN!" if won else "YAKALANDIN"
+			var goal := str(info.get("goal", ""))
+			if won:
+				return "GÖREV TAMAM!" if goal == "paket" else ("KAZANDIN!" if goal == "yaris" else "KAÇTIN!")
+			return {"sure": "SÜRE DOLDU", "gec": "GEÇ KALDIN"}.get(str(info.get("verdict", "")), "YAKALANDIN")
 		"polis":
 			return "YAKALADIN!" if won else "KAÇIRDIN"
 		"zaman":

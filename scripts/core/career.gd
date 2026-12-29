@@ -139,6 +139,10 @@ func opts_for(id: String) -> Dictionary:
 ## What a fugitive's night in the open city asks for, in words.
 func kacak_goal_text(goal: String, n: int) -> String:
 	match goal:
+		"paket":
+			return "Paketi al, polisin arasından teslim et" if n < 2 else "Paketi al, %d adrese teslim et" % n
+		"yaris":
+			return "Polis peşindeyken varışa ilk sen ulaş"
 		"odul":
 			return "%s kelle ödülüyle kaç" % UiTheme.num(float(n))
 		"patlat":

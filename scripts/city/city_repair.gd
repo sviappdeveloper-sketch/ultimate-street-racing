@@ -26,9 +26,9 @@ func _pick() -> void:
 	var cands: Array = []
 	for e in map.ea.size():
 		var k: String = map.ekind[e]
-		if k != "road" and k != "highway":
+		if not k in ["road", "highway", "country"]:
 			continue
-		if map.edge_len(e) < 70.0:
+		if map.edge_len(e) < (70.0 if not map.country else 50.0):
 			continue
 		var a := map.nodes[map.ea[e]]
 		var b := map.nodes[map.eb[e]]

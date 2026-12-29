@@ -641,7 +641,7 @@ const CHASE := {
 	"kacak": [
 		{"id": "kacak_01", "title": "Boş Kasa", "track": "konteyner", "weather": "yagmur", "tod": "gece", "heat": 1, "seconds": 60, "goal": "kac", "goal_n": 0,
 			"money": 1500, "xp": 120,
-			"brief": "Hırsızlıkla suçlandın. Polisi atlat, izini kaybettir.",
+			"brief": "Hırsızlıkla suçlandın. Şehirden çıktın, uzun yollarda izini kaybettir.",
 			"before": [
 				{"who": "emre", "text": "Kasayı mühürlü aldım, mühürlü verdim. İçi boş çıktı, adım hırsız çıktı."},
 				{"who": "cem", "text": "Güvenlik müdürü Sarp şikâyeti yazdı bile. Elli eski altın sikke diyor."},
@@ -655,9 +655,9 @@ const CHASE := {
 			"after_lose": [
 				{"who": "cem", "text": "Yakalandın say. Baştan: vinçlerin arasından git."},
 			]},
-		{"id": "kacak_02", "title": "Teslim Fişi", "track": "halic", "weather": "acik", "tod": "aksam", "heat": 1, "seconds": 70, "goal": "kac", "goal_n": 0,
+		{"id": "kacak_02", "title": "Teslim Fişi", "track": "halic", "weather": "acik", "tod": "aksam", "heat": 1, "seconds": 70, "goal": "paket", "goal_n": 1,
 			"money": 1800, "xp": 130,
-			"brief": "Evdeki teslim fişini al, polisi atlat.",
+			"brief": "Teslim fişini al, süre dolmadan Cem'e ulaştır.",
 			"before": [
 				{"who": "emre", "text": "Fiş torpidoda değil, evdeki montun cebindeymiş."},
 				{"who": "cem", "text": "Ev Haliç tarafında. Kapıda ekip olabilir."},
@@ -670,9 +670,9 @@ const CHASE := {
 			"after_lose": [
 				{"who": "cem", "text": "Ekip sokağın başındaydı. Arka yoldan dene."},
 			]},
-		{"id": "kacak_03", "title": "Yardım Eli", "track": "bogaz", "weather": "acik", "tod": "gece", "heat": 2, "seconds": 75, "goal": "odul", "goal_n": 3000,
+		{"id": "kacak_03", "title": "Yardım Eli", "track": "bogaz", "weather": "acik", "tod": "gece", "heat": 2, "seconds": 75, "goal": "paket", "goal_n": 1,
 			"money": 2200, "xp": 140,
-			"brief": "Cem'den yol kayıtlarını al, 3.000 kelle ödülüyle kaç.",
+			"brief": "Cem'den yol kayıtlarını al, güvenli yere götür.",
 			"before": [
 				{"who": "cem", "text": "Şirketteki rota kayıtlarını kopyaladım. Köprü çıkışında vereceğim."},
 				{"who": "emre", "text": "Seni de yakmayayım."},
@@ -685,9 +685,9 @@ const CHASE := {
 			"after_lose": [
 				{"who": "emre", "text": "Köprüde sıkıştım. Şeridi erken seçmeliyim."},
 			]},
-		{"id": "kacak_04", "title": "Sisli Ova", "track": "ova", "weather": "sis", "tod": "aksam", "heat": 2, "seconds": 80, "goal": "patlat", "goal_n": 1,
+		{"id": "kacak_04", "title": "Sisli Ova", "track": "ova", "weather": "sis", "tod": "aksam", "heat": 2, "seconds": 80, "goal": "yaris", "goal_n": 0,
 			"money": 2600, "xp": 150,
-			"brief": "Mühür fotoğrafı için depoya git. Yolunu kesen bir polis aracını patlat, sonra kaç.",
+			"brief": "İkinci kasa depoda. Sarp'ın siyah arabalarından önce var.",
 			"before": [
 				{"who": "emre", "text": "Sarp'ın firmasının Trakya'da küçük bir deposu var."},
 				{"who": "cem", "text": "Ne arıyorsun orada?"},
@@ -700,9 +700,9 @@ const CHASE := {
 			"after_lose": [
 				{"who": "cem", "text": "Sis iki tarafı da kör eder. Farları kıs, yolu dinle."},
 			]},
-		{"id": "kacak_05", "title": "Yayla Tanığı", "track": "yayla", "weather": "yagmur", "tod": "gece", "heat": 2, "seconds": 90, "goal": "odul", "goal_n": 6000,
+		{"id": "kacak_05", "title": "Yayla Tanığı", "track": "yayla", "weather": "yagmur", "tod": "gece", "heat": 2, "seconds": 90, "goal": "paket", "goal_n": 1,
 			"money": 3000, "xp": 160,
-			"brief": "Eski depo bekçisinin notunu al, 6.000 kelle ödülüyle kaç.",
+			"brief": "Eski depo bekçisinin notunu al, süre dolmadan geri getir.",
 			"before": [
 				{"who": "cem", "text": "Emekli bekçi Hasan Amca yaylada. O gece kasayı saymış."},
 				{"who": "emre", "text": "Telefonu yok mu?"},
@@ -730,9 +730,9 @@ const CHASE := {
 			"after_lose": [
 				{"who": "cem", "text": "Peri bacaları güzel ama saklanmaya yetmiyor."},
 			]},
-		{"id": "kacak_07", "title": "Peşimdeki Siyahlar", "track": "toros", "weather": "sis", "tod": "gece", "heat": 3, "seconds": 85, "goal": "kac", "goal_n": 0,
+		{"id": "kacak_07", "title": "Peşimdeki Siyahlar", "track": "toros", "weather": "sis", "tod": "gece", "heat": 3, "seconds": 85, "goal": "yaris", "goal_n": 0,
 			"money": 4200, "xp": 200,
-			"brief": "Hem ekipten hem siyah araçlardan kurtul. Polisi atlat.",
+			"brief": "Hem polis hem siyah arabalar peşinde. Hepsinden önce varışa ulaş.",
 			"before": [
 				{"who": "emre", "text": "Arkamda polis var. Onun arkasında da plakasız iki siyah araba."},
 				{"who": "cem", "text": "Siyahlar polis değil. Kayıtları istiyorlar."},
@@ -745,9 +745,9 @@ const CHASE := {
 			"after_lose": [
 				{"who": "emre", "text": "Sisin içinde köşeye sıkıştırdılar. Aralarındaki boşluğu kollayacağım."},
 			]},
-		{"id": "kacak_08", "title": "Zarf", "track": "ege", "weather": "acik", "tod": "gunduz", "heat": 3, "seconds": 85, "goal": "odul", "goal_n": 10000,
+		{"id": "kacak_08", "title": "Zarf", "track": "ege", "weather": "acik", "tod": "gunduz", "heat": 3, "seconds": 85, "goal": "paket", "goal_n": 1,
 			"money": 5000, "xp": 220,
-			"brief": "Kanıtın kopyasını komiser için çay ocağına bırak, 10.000 kelle ödülüyle kaç.",
+			"brief": "Kanıt zarfını al, polisin arasından çay ocağına bırak.",
 			"before": [
 				{"who": "cem", "text": "Komisere mi göndereceksin? Seni kovalayan adama?"},
 				{"who": "emre", "text": "Sisin içinde yanımdan geçip siyahların önünü kesen adama."},
@@ -776,9 +776,9 @@ const CHASE := {
 			"after_lose": [
 				{"who": "emre", "text": "Yakalandım say. Kanıt olmadan hiçbir söz yetmez."},
 			]},
-		{"id": "kacak_10", "title": "Kargo Saati", "track": "pist34", "weather": "sis", "tod": "gece", "heat": 4, "seconds": 95, "goal": "patlat", "goal_n": 3,
+		{"id": "kacak_10", "title": "Kargo Saati", "track": "pist34", "weather": "sis", "tod": "gece", "heat": 4, "seconds": 95, "goal": "yaris", "goal_n": 0,
 			"money": 7500, "xp": 300,
-			"brief": "Uçağa yüklenen kasayı görüntüle. Üç polis aracını patlat, sonra kaç.",
+			"brief": "Kargo kalkmadan havaalanına var. Sarp'ın adamları da yolda.",
 			"before": [
 				{"who": "cem", "text": "Sikkeler bu gece kargoyla yurt dışına. Kasa mühürlü, kâğıtlar temiz."},
 				{"who": "emre", "text": "Kâğıdı Sarp hazırladıysa fazla temizdir."},
@@ -790,9 +790,9 @@ const CHASE := {
 			"after_lose": [
 				{"who": "cem", "text": "Pistte sis var ama siren sesi net. Bir daha."},
 			]},
-		{"id": "kacak_11", "title": "Aynı Rıhtım", "track": "konteyner", "weather": "yagmur", "tod": "gece", "heat": 4, "seconds": 95, "goal": "odul", "goal_n": 18000,
+		{"id": "kacak_11", "title": "Aynı Rıhtım", "track": "konteyner", "weather": "yagmur", "tod": "gece", "heat": 4, "seconds": 95, "goal": "paket", "goal_n": 2,
 			"money": 9000, "xp": 340,
-			"brief": "Depodan kapı kayıtlarını al, 18.000 kelle ödülüyle kaç.",
+			"brief": "Kapı kayıtlarını al, iki ayrı adrese teslim et.",
 			"before": [
 				{"who": "emre", "text": "Her şey burada başladı. Kapı kayıt kutusu hâlâ depoda."},
 				{"who": "yalcin", "text": "Kapıdayım. Resmen seni görmedim. Ekiplerin de haberi yok."},
@@ -805,9 +805,9 @@ const CHASE := {
 			"after_lose": [
 				{"who": "yalcin", "text": "Ekipler senden önce davrandı. Yeniden; vinçlerin solundan."},
 			]},
-		{"id": "kacak_12", "title": "Gün Doğarken", "track": "bogaz", "weather": "acik", "tod": "gunduz", "heat": 5, "seconds": 105, "goal": "kac", "goal_n": 0,
+		{"id": "kacak_12", "title": "Gün Doğarken", "track": "bogaz", "weather": "acik", "tod": "gunduz", "heat": 5, "seconds": 105, "goal": "paket", "goal_n": 2,
 			"money": 12000, "xp": 450,
-			"brief": "Son teslimat: kayıtları adliyeye götür. En yüksek aranmadan kurtul.",
+			"brief": "Son teslimat: kayıtları önce komisere, sonra adliyeye götür.",
 			"before": [
 				{"who": "yalcin", "text": "Yakalama kararı saat dokuza kadar geçerli. O saate dek her ekip peşinde."},
 				{"who": "emre", "text": "Siz?"},

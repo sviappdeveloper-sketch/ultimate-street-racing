@@ -276,7 +276,9 @@ func _process(dt: float) -> void:
 		_timer.put({"t": UiTheme.time_text(left_t), "l": "KALAN SÜRE", "hot": left_t < 10.0, "plain": true})
 	else:
 		_timer.put({"t": UiTheme.time_text(maxf(float(_field("time", 0.0)), 0.0)), "l": "" if mode in ["eleme", "kacak", "polis", "serbest", "hiz", "drift"] else lt})
-	_timer.visible = mode != "serbest"
+	# a night with a place to reach has its own clock at the top
+	var trip := _field("mission", null) != null
+	_timer.visible = mode != "serbest" and not trip
 	_list.visible = mode != "zaman" and not mode in OWN_PANEL and not st.is_empty()
 	_update_list()
 	_update_modes(sim, mode, state, dt)
@@ -461,7 +463,7 @@ func _update_modes(sim: CarSim, mode: String, state: String, dt: float) -> void:
 
 	var bust := float(_field("bust", 0.0))
 	var chase := mode in CHASE_MODES and not done
-	_meters.visible = chase and mode == "kacak"
+	_meters.visible = chase and mode == "kacak" and (_field("mission", null) == null or bust > 0.02)
 	if _meters.visible:
 		_meters.put({"bust": int(round(clampf(bust, 0.0, 1.0) * 100.0)), "esc": int(round(clampf(float(_field("escape", 0.0)), 0.0, 1.0) * 100.0)),
 			"blink": Time.get_ticks_msec() / 250 % 2 if bust > 0.6 else 0, "cool": str(_field("chase_phase", "")) == "cooldown"})
@@ -480,7 +482,7 @@ func _update_modes(sim: CarSim, mode: String, state: String, dt: float) -> void:
 		_chain.put({"v": int(chain), "x": snappedf(_num_of(sim, "combo", 1.0), 0.1)})
 
 	var goal := str(_field("objective", ""))
-	_goal.visible = goal != "" and (state == "countdown" or (racing and float(_field("time", 0.0)) < 5.0))
+	_goal.visible = goal != "" and _field("mission", null) == null and (state == "countdown" or (racing and float(_field("time", 0.0)) < 5.0))
 	if _goal.visible:
 		_goal.put({"t": goal, "hot": true})
 		_chain.visible = false

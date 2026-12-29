@@ -27,6 +27,7 @@ var mp: Node            # MultiplayerScreen
 var _last_opts := {}
 var _busy := false
 var _building := false
+var _country_map: CityMap    # the long roads outside the city, for the chase nights
 var _fps: Label
 var _fps_t := 0.0
 
@@ -369,21 +370,46 @@ func start_city(o: Dictionary) -> void:
 	get_tree().paused = false
 	await _fade_out()
 	_clear()
-	_load_label.text = "İSTANBUL\n\n%s" % TIPS[randi() % TIPS.size()]
+	_load_label.text = "%s\n\n%s" % ["ŞEHİR DIŞI" if str(o.get("mode", "")) == "kacak" else "İSTANBUL", TIPS[randi() % TIPS.size()]]
 	_load_label.visible = true
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await get_tree().process_frame
-	if is_instance_valid(world):
-		remove_child(world)
-		world.free()
-	if _city_map == null:
-		_city_map = CityMap.new()
-		_city_map.build()
+	_drop_world()
+	# roads and scenery are made on another thread, so the loading screen stays alive
+	var country := str(o.get("mode", "")) == "kacak"
+	var box := []
+	var job := WorkerThreadPool.add_task(func() -> void:
+		var m := _country_map if country else _city_map
+		if m == null:
+			m = CityMap.new()
+			if country:
+				m.build_country()
+			else:
+				m.build()
+		var w := CityWorld.new()
+		w.build(m, str(o.get("tod", "gece")), str(o.get("weather", "acik")))
+		box.append(m)
+		box.append(w), true, "city")
+	while not WorkerThreadPool.is_task_completed(job):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(job)
+	if country:
+		_country_map = box[0]
+	else:
+		_city_map = box[0]
 	city = CityRide.new()
 	city.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(city)
-	city.setup(o, _city_map)
+	city.setup(o, box[0], box[1])
+	city._process(0.016)
+	city.set_physics_process(false)
+	city.set_process(false)
+	await _settle([city.visual])
+	if not is_instance_valid(city):
+		return
+	city.set_physics_process(true)
+	city.set_process(true)
 	city.pause_requested.connect(pause)
 	city.finished.connect(_on_finished)
 	_load_label.visible = false

@@ -75,7 +75,7 @@ func _ready() -> void:
 		adm.add_theme_font_size_override("font_size", 30)
 		sheet.add_child(adm)
 		UiTheme.place(adm, Vector2.ZERO, Vector2(704, 606), Vector2(330, 72))
-	var ver := UiTheme.label("Sürüm %s" % Game.VERSION if OS.has_feature("magaza") else "Deneme sürümü 17", 26, UiTheme.MUTED, false, true)
+	var ver := UiTheme.label("Sürüm %s" % Game.VERSION if OS.has_feature("magaza") else "Deneme sürümü 18", 26, UiTheme.MUTED, false, true)
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	ver.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	sheet.add_child(ver)

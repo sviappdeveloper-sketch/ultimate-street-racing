@@ -65,15 +65,21 @@ func build(m: CityMap, tod_: String = "gece", weather_: String = "acik") -> void
 	var t1 := Time.get_ticks_msec()
 	_roads()
 	_junctions()
+	if map.country:
+		_measure_land()
 	_terrain()
 	_water()
 	_bridge_dress()
 	_tunnel_dress()
 	var t2 := Time.get_ticks_msec()
-	_landmarks()
-	_buildings()
-	_far_city()
+	if map.country:
+		_countryside()
+	else:
+		_landmarks()
+		_buildings()
+		_far_city()
 	_dead_end_barriers()
+	_street_guides()
 	var t3 := Time.get_ticks_msec()
 	_commit()
 	_commit_trees()
@@ -330,12 +336,13 @@ func _half(e: int, from_a: bool, d0: float, d1: float) -> void:
 				g.uv.push_back(q[1])
 				g.uv2.push_back(Vector2(hw, 0.0))
 				g.tg.append_array(PackedFloat32Array([right.x, right.y, right.z, 1.0]))
-	if kind in SPECIAL or raised or kind == "highway":
+	if kind in SPECIAL or raised or kind in CityMap.RAILED:
 		_deck_sides(e, rows, right, hw, kind)
 	elif kind != "alley":
 		_pavements(rows, right, hw)
 	if not tunnel and kind != "alley" and kind != "trench":
-		_lamps_along(rows, right, hw, kind in SPECIAL or raised or kind == "highway")
+		_lamp_e = e
+		_lamps_along(rows, right, hw, kind in SPECIAL or raised or kind in CityMap.RAILED)
 
 func _pavements(rows: Array, right: Vector3, hw: float) -> void:
 	var w := CityMap.WALK
@@ -398,6 +405,9 @@ func _deck_sides(e: int, rows: Array, right: Vector3, hw: float, kind: String) -
 				else:
 					pg.quad(o0, o1, t1, t0, concrete.lightened(0.1), NO_LIT)
 		return
+	if kind == "country" and rows[0][0].y < 0.3 and rows[-1][0].y < 0.3:
+		_guard_rail(pg, rows[0][0], rows[-1][0], right, hw)
+		return
 	for r in rows.size() - 1:
 		var p0: Vector3 = rows[r][0]
 		var p1: Vector3 = rows[r + 1][0]
@@ -417,12 +427,16 @@ func _deck_sides(e: int, rows: Array, right: Vector3, hw: float, kind: String) -
 				pg.quad(a0 + h, a1 + h, o1 + h, o0 + h, concrete.lightened(0.1), NO_LIT)
 			else:
 				pg.quad(o0 + h, o1 + h, a1 + h, a0 + h, concrete.lightened(0.1), NO_LIT)
+			if p0.y < 0.3 and p1.y < 0.3:
+				continue
 			# slab edge below the parapet
 			var dn := Vector3(0, -1.4, 0)
 			if side > 0.0:
 				pg.quad(o0 + dn, o1 + dn, o1, o0, under, NO_LIT)
 			else:
 				pg.quad(o1 + dn, o0 + dn, o0, o1, under, NO_LIT)
+		if p0.y < 0.3 and p1.y < 0.3:
+			continue
 		# underside
 		var l0 := p0 - right * (hw + 0.6) + Vector3(0, -1.4, 0)
 		var r0 := p0 + right * (hw + 0.6) + Vector3(0, -1.4, 0)
@@ -443,6 +457,42 @@ func _deck_sides(e: int, rows: Array, right: Vector3, hw: float, kind: String) -
 				var b := Basis(Vector3.UP, atan2(right.x, right.z))
 				pg.box(Transform3D(b, Vector3(p.x, floor_y + hgt * 0.5, p.z)), Vector3(hw * 1.3, hgt, 2.2), under, NO_LIT)
 
+## Steel guard rail of the country roads: a folded beam on posts, open below so the land shows.
+func _guard_rail(pg: Geo, p0: Vector3, p1: Vector3, right: Vector3, hw: float) -> void:
+	var steel := Color(0.60, 0.62, 0.65)
+	var e := Vector2(0, 0.35)
+	var L := p0.distance_to(p1)
+	var f := (p1 - p0) / maxf(L, 0.01)
+	for side: float in [-1.0, 1.0]:
+		var out := right * side
+		var a := p0 + out * (hw + 0.25)
+		var b := p1 + out * (hw + 0.25)
+		for y: Array in [[0.44, 0.60, 0.00, 0.10, 1.0], [0.60, 0.68, 0.10, 0.10, 0.62], [0.68, 0.86, 0.10, 0.00, 0.95]]:
+			var a0: Vector3 = a + out * y[2] + Vector3.UP * y[0]
+			var a1: Vector3 = b + out * y[2] + Vector3.UP * y[0]
+			var b0: Vector3 = a + out * y[3] + Vector3.UP * y[1]
+			var b1: Vector3 = b + out * y[3] + Vector3.UP * y[1]
+			if side > 0.0:
+				pg.quad(a1, a0, b0, b1, steel * y[4], e)
+			else:
+				pg.quad(a0, a1, b1, b0, steel * y[4], e)
+		# seen from outside
+		var o0 := a + out * 0.14
+		var o1 := b + out * 0.14
+		if side > 0.0:
+			pg.quad(o0 + Vector3.UP * 0.44, o1 + Vector3.UP * 0.44, o1 + Vector3.UP * 0.86, o0 + Vector3.UP * 0.86, steel * 0.7, e)
+		else:
+			pg.quad(o1 + Vector3.UP * 0.44, o0 + Vector3.UP * 0.44, o0 + Vector3.UP * 0.86, o1 + Vector3.UP * 0.86, steel * 0.7, e)
+		var n := maxi(1, int(L / 6.0))
+		var bs := Basis(Vector3.UP, atan2(f.x, f.z))
+		for k in n:
+			var at := a.lerp(b, (k + 0.5) / n) + out * 0.2
+			pg.box(Transform3D(bs, at + Vector3.UP * 0.38), Vector3(0.12, 0.92, 0.12), steel * 0.75, e)
+			if k % 4 == 1:
+				pg.box(Transform3D(bs, at + Vector3.UP * 0.95 - out * 0.12), Vector3(0.10, 0.10, 0.10), Color(1.0, 0.55, 0.08), Vector2(2.2, 0.5))
+
+var _lamp_e := 0
+
 func _lamps_along(rows: Array, right: Vector3, hw: float, rail: bool) -> void:
 	var p0: Vector3 = rows[0][0]
 	var p1: Vector3 = rows[-1][0]
@@ -460,7 +510,7 @@ func _lamps_along(rows: Array, right: Vector3, hw: float, rail: bool) -> void:
 			var base := _row_at(rows, t)
 			var post := base + right * side * (hw + (0.35 if rail else 2.6))
 			if rail:
-				post.y += 1.05
+				post.y += 1.05 if map.ekind[_lamp_e] != "country" else 0.0
 			var b := Basis.looking_at(right * side, Vector3.UP)   # arm points back over the road
 			geo(cell(post), "lamp").add(_rail_lamp_tmpl if rail else _lamp_tmpl, Transform3D(b, post))
 			s += 64.0
@@ -499,6 +549,11 @@ func _junctions() -> void:
 				at.y = y
 				pts.append(at + right * hw)
 				pts.append(at - right * hw)
+			for q: Array in _gaps(i):
+				if q[2] > PI + 0.04:
+					for k in range(0, int(ceil((q[2] - PI) / 0.2)) + 1):
+						var a: float = q[3] + PI * 0.5 + (q[2] - PI) * k / ceil((q[2] - PI) / 0.2)
+						pts.append(c + Vector3(cos(a), 0, sin(a)) * lerpf(map.ehw[q[0]], map.ehw[q[1]], k / ceil((q[2] - PI) / 0.2)))
 		pts.sort_custom(func(p: Vector3, q: Vector3) -> bool: return atan2(p.z - c.z, p.x - c.x) < atan2(q.z - c.z, q.x - c.x))
 		var g := geo(cell(c), "road")
 		var flags := Color(1.0, 0.0, 0.0)
@@ -545,9 +600,13 @@ func _terrain() -> void:
 				var dd := Vector2(x, z).distance_to(ta + ab * u)
 				if dd < 40.0:
 					ys[k] = minf(ys[k], lerpf(map.height_at(te, u) - 0.5, -0.3, smoothstep(8.0, 40.0, dd)))
-			var park := _park_at(x, z)
+			if map.country and sh > 4.0:
+				ys[k] += _hill_at(x, z)
+			var park := 0.0 if map.country else _park_at(x, z)
 			# the outskirts are greener, the north is forest
 			var wild := smoothstep(CityMap.HALF, CityMap.HALF + 500.0, maxf(absf(x), absf(z)))
+			if map.country:
+				park = 0.62 + 0.38 * _noise.get_noise_2d(x * 2.0, z * 2.0 + 400.0)
 			park = maxf(park, wild * (0.9 if z < -CityMap.HALF else 0.45))
 			var base := Color(0.50, 0.48, 0.44).lerp(Color(0.34, 0.44, 0.24), park)
 			if sh < 10.0:
@@ -575,7 +634,7 @@ func _terrain() -> void:
 							g.v.push_back(p[j][0])
 							g.n.push_back(nn)
 							g.c.push_back(p[j][1])
-							g.uv.push_back(Vector2(1.0, 0.0))
+							g.uv.push_back(Vector2(0.0 if map.country else 1.0, 0.0))
 							g.uv2.push_back(Vector2.ZERO)
 			if g.empty():
 				continue
@@ -1080,6 +1139,189 @@ func _far_city() -> void:
 		x += STEP
 	stats["far_blocks"] = n
 
+## The openings between neighbouring roads of a junction: [edge, next edge clockwise, angle, start angle].
+func _gaps(i: int) -> Array:
+	var l := []
+	for e: int in map.adj[i]:
+		var d := _dir(e, map.ea[e] == i)
+		l.append([atan2(d.z, d.x), e])
+	l.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0])
+	var out := []
+	for k in l.size():
+		var q: Array = l[(k + 1) % l.size()]
+		var g := fposmod(float(q[0]) - float(l[k][0]), TAU)
+		out.append([l[k][1], q[1], g if g > 0.001 else TAU, l[k][0]])
+	return out
+
+## Everywhere the open streets end in front of the driver: across T junctions and round the outside of bends
+## stands one unbroken ribbon. Corners between two roads get a plain parapet where the roads have rails.
+func _street_guides() -> void:
+	var batch := GuideRail.Batch.new()
+	var n := 0
+	for i in map.nodes.size():
+		var es: Array = map.adj[i]
+		if es.size() < 2 or map.nodes[i].y > 0.5 or map.nodes[i].y < -0.5:
+			continue
+		if es.any(func(e: int) -> bool: return map.ekind[e] in SPECIAL):
+			continue
+		var c := map.nodes[i]
+		for q: Array in _gaps(i):
+			var ea_: int = q[0]
+			var eb_: int = q[1]
+			var g: float = q[2]
+			var bend := g > PI + (0.14 if map.country and es.size() == 2 else 0.21)
+			var tee := es.size() >= 3 and g > PI - 0.35
+			var railed: bool = map.ekind[ea_] in CityMap.RAILED and map.ekind[eb_] in CityMap.RAILED
+			if not bend and not tee and not (railed and es.size() >= 3):
+				continue
+			var da := _dir(ea_, map.ea[ea_] == i)
+			var db := _dir(eb_, map.ea[eb_] == i)
+			var na := Vector3(-da.z, 0, da.x)          # towards the gap, seen from road a
+			var nb := Vector3(db.z, 0, -db.x)
+			var oa: float = map.ehw[ea_] + (0.45 if map.ekind[ea_] in CityMap.RAILED else CityMap.WALK - 0.45)
+			var ob: float = map.ehw[eb_] + (0.45 if map.ekind[eb_] in CityMap.RAILED else CityMap.WALK - 0.45)
+			var pts := PackedVector3Array()
+			if not bend and not tee:
+				# the inner corner: a short rounded parapet closes the opening
+				var p0 := c + da * _jr[i] + na * oa
+				var p2 := c + db * _jr[i] + nb * ob
+				var p1 := p0.lerp(p2, 0.5).lerp(c, 0.22)
+				for k in 6:
+					var u := k / 5.0
+					pts.push_back(p0.lerp(p1, u).lerp(p1.lerp(p2, u), u))
+				_parapet(pts)
+				continue
+			var turn := absf(g - PI)
+			var ext := 9.0 + (0.0 if bend else 12.0)
+			var la := minf(_jr[i] + ext, map.edge_len(ea_) * 0.5)
+			var lb := minf(_jr[i] + ext, map.edge_len(eb_) * 0.5)
+			if es.size() == 2 and turn < 0.6:
+				# one bend of a long curve: meet the next ribbon half way
+				la = map.edge_len(ea_) * 0.5
+				lb = map.edge_len(eb_) * 0.5
+			for k in range(int(ceil(la / 2.5)), 0, -1):
+				pts.push_back(c + da * minf(k * 2.5, la) + na * oa)
+			var steps := maxi(1, int(ceil(maxf(g - PI, 0.0) / 0.16)))
+			for k in steps + 1:
+				var a: float = q[3] + PI * 0.5 + maxf(g - PI, 0.0) * k / steps
+				if g <= PI:
+					pts.push_back((c + na * oa).lerp(c + nb * ob, float(k) / steps))
+				else:
+					pts.push_back(c + Vector3(cos(a), 0, sin(a)) * lerpf(oa, ob, float(k) / steps))
+			for k in range(1, int(ceil(lb / 2.5)) + 1):
+				pts.push_back(c + db * minf(k * 2.5, lb) + nb * ob)
+			# the road lies on the right hand when walking from a to b clockwise
+			batch.add(pts, 1.0, not railed)
+			n += 1
+	_street_node = Node3D.new()
+	add_child(_street_node)
+	batch.commit(_street_node)
+	stats["street_guides"] = n
+
+func _parapet(pts: PackedVector3Array) -> void:
+	var col := Color(0.66, 0.65, 0.62)
+	var g := geo(cell(pts[0]), "prop")
+	for k in pts.size() - 1:
+		var d := pts[k + 1] - pts[k]
+		var l := d.length()
+		if l < 0.05:
+			continue
+		g.box(Transform3D(Basis(Vector3.UP.cross(d / l), Vector3.UP, d / l), (pts[k] + pts[k + 1]) * 0.5 + Vector3(0, 0.52, 0)), Vector3(0.5, 1.05, l + 0.1), col, NO_LIT)
+
+var _hill := PackedFloat32Array()      # country: metres to the nearest road, per terrain point
+
+## Rolling land beside the country roads: flat near a road or the water, hills farther away.
+func _hill_at(x: float, z: float) -> float:
+	if _hill.is_empty():
+		return 0.0
+	const STEP := 30.0
+	const EXT := 3150.0
+	var n := int(EXT * 2.0 / STEP) + 1
+	var ix := clampi(int((x + EXT) / STEP + 0.5), 0, n - 1)
+	var iz := clampi(int((z + EXT) / STEP + 0.5), 0, n - 1)
+	var d := minf(_hill[iz * n + ix], CityMap.shore(x, z))
+	var a := 0.5 + 0.5 * _noise.get_noise_2d(x, z)
+	return smoothstep(48.0, 260.0, d) * (6.0 + 46.0 * a * a)
+
+func _measure_land() -> void:
+	const STEP := 30.0
+	const EXT := 3150.0
+	var n := int(EXT * 2.0 / STEP) + 1
+	_noise.seed = 21
+	_noise.frequency = 0.0024
+	_noise.fractal_octaves = 3
+	_hill.resize(n * n)
+	_hill.fill(9999.0)
+	for e in map.ea.size():
+		var a := map.nodes[map.ea[e]]
+		var b := map.nodes[map.eb[e]]
+		var m := maxi(1, int(a.distance_to(b) / 15.0))
+		for k in m + 1:
+			var p := a.lerp(b, float(k) / m)
+			var cx := int((p.x + EXT) / STEP + 0.5)
+			var cz := int((p.z + EXT) / STEP + 0.5)
+			for oz in [-1, 0, 1]:
+				for ox in [-1, 0, 1]:
+					var i: int = clampi(cz + oz, 0, n - 1) * n + clampi(cx + ox, 0, n - 1)
+					_hill[i] = minf(_hill[i], Vector2(ox, oz).length() * STEP)
+	for pass_ in 2:
+		var r := range(n) if pass_ == 0 else range(n - 1, -1, -1)
+		var s := -1 if pass_ == 0 else 1
+		for iz: int in r:
+			for ix: int in r:
+				var i := iz * n + ix
+				var v := _hill[i]
+				if iz + s >= 0 and iz + s < n:
+					v = minf(v, _hill[i + s * n] + STEP)
+					if ix + s >= 0 and ix + s < n:
+						v = minf(v, _hill[i + s * n + s] + STEP * 1.41)
+				if ix + s >= 0 and ix + s < n:
+					v = minf(v, _hill[i + s] + STEP)
+				_hill[i] = v
+
+var _noise := FastNoiseLite.new()
+
+## Woods, single trees and a few farmhouses along the long roads.
+func _countryside() -> void:
+	var houses := 0
+	var walls: Array = theme.get("walls", Scenery.WALL_TINTS)
+	for e in map.ea.size():
+		if map.ekind[e] in SPECIAL:
+			continue
+		var a := map.nodes[map.ea[e]]
+		var b := map.nodes[map.eb[e]]
+		if a.y > 0.5 or b.y > 0.5:
+			continue
+		var L := map.edge_len(e)
+		var fwd := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
+		var right := Vector3(-fwd.z, 0, fwd.x)
+		var hw: float = map.ehw[e]
+		var d := 6.0
+		while d < L:
+			for side: float in [-1.0, 1.0]:
+				for row in 3:
+					var off := hw + 5.0 + row * 13.0 + _rng.randf_range(0.0, 9.0)
+					var p := a + fwd * (d + _rng.randf_range(-5.0, 5.0)) + right * side * off
+					var wood := smoothstep(-0.05, 0.25, _noise.get_noise_2d(p.x * 1.7 + 900.0, p.z * 1.7)) * 0.62 + 0.07
+					if p.z < -900.0:
+						wood = minf(wood + 0.18, 0.8)
+					if _rng.randf() > wood or CityMap.shore(p.x, p.z) < 6.0 or not map.clear_of_road(p.x, p.z, 0.5):
+						continue
+					p.y = -0.35 + _hill_at(p.x, p.z)
+					_tree_at("pine" if _rng.randf() < (0.7 if p.z < -600.0 else 0.25) else ("cypress" if _rng.randf() < 0.15 else "plane"), p, _rng.randf_range(0.8, 1.45))
+			d += 15.0
+		if _rng.randf() < 0.045 and L > 40.0:
+			var side := 1.0 if _rng.randf() < 0.5 else -1.0
+			var c := a.lerp(b, 0.5) + right * side * (hw + 17.0)
+			c.y = 0.0
+			var front := -right * side
+			var basis := Basis(Vector3.UP.cross(front), Vector3.UP, front)
+			if CityMap.shore(c.x, c.z) > 20.0 and _sc._site_ok(c, basis, 11.0, 10.0, 0.8):
+				_sc._building(cell(c), c, basis, 11.0, 10.0, 2, {"style": 0, "tint": walls[_rng.randi() % walls.size()], "detail": false, "back": false, "pitched": true, "roof": Color(0.58, 0.24, 0.15)})
+				houses += 1
+	stats["buildings"] = houses
+	stats["landmarks"] = []
+
 ## Barrier and a no-entry sign where a road stops: there is no way on from here.
 func _dead_end_barriers() -> void:
 	var n := 0
@@ -1116,6 +1358,7 @@ func _dead_end_barriers() -> void:
 
 
 var guide_spans := []
+var _street_node: Node3D      # the guides of the open streets; a race course has its own
 
 # ---------------------------------------------------------------- meshes
 
@@ -1191,6 +1434,10 @@ func _guides(spans: Array) -> void:
 ## a start gantry, a chequered line and checkpoint arches go up, nitro canisters along the lap.
 func setup_route(t: TrackData, def: Dictionary) -> void:
 	track = t
+	if _street_node:
+		remove_child(_street_node)
+		_street_node.free()
+		_street_node = null
 	var on := {}
 	for e in def.get("edges", []):
 		on[int(e)] = true

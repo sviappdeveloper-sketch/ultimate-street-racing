@@ -10,6 +10,7 @@ var car: CarSim
 var traffic: CityTraffic
 var friends: Callable          # online: the other players in the city
 var repairs: Array = []        # repair stops, drawn as green crosses
+var mission: CityMission       # the way to its place is drawn on the roads
 var _clock := 0.0
 
 func _ready() -> void:
@@ -66,6 +67,19 @@ func _draw() -> void:
 				elif kind == "tunnel":
 					col = Color(0.75, 0.65, 1.0, 0.95)
 				draw_line(clip[0], clip[1], col, w, true)
+	if mission and mission.active:
+		var col := UiTheme.ACCENT if mission.kind == "yaris" or mission.stage == 0 else UiTheme.GOOD
+		var way := mission.route(RANGE * 2.2)
+		for i in way.size() - 1:
+			var p0 := c + (Vector2(way[i].x, way[i].z) - at).rotated(rot) * k
+			var p1 := c + (Vector2(way[i + 1].x, way[i + 1].z) - at).rotated(rot) * k
+			var cut: Variant = _clip(p0, p1, c, r - 4.0)
+			if cut != null:
+				draw_line(cut[0], cut[1], col, 7.0, true)
+		var sv := ((Vector2(mission.spot.x, mission.spot.z) - at).rotated(rot) * k).limit_length(r - 13.0)
+		draw_circle(c + sv, 11.0, Color(0.03, 0.04, 0.07))
+		draw_circle(c + sv, 8.5, col)
+		draw_circle(c + sv, 3.5, Color.WHITE)
 	# the police search area while the chase cools down, and the helicopter
 	if traffic:
 		var sc: Array = traffic.search_circle()

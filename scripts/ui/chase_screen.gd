@@ -4,7 +4,7 @@ extends UiScreen
 
 signal start(opts: Dictionary)
 
-const SIDES := {"kacak": ["KAÇAK", "Polisten kurtul. Görüş alanından çık, barikatları aş."],
+const SIDES := {"kacak": ["KAÇAK", "Şehir dışında uzun yollar. Paket teslim et, yarışı kazan, polisten kurtul."],
 	"polis": ["POLİS", "Kaçakları durdur. Takip et, sıkıştır, etkisiz bırak."]}
 
 var side := ""             # "" = choosing
@@ -125,6 +125,10 @@ func _build_list() -> void:
 	if selected == "" and not episodes.is_empty():
 		selected = str(episodes[-1].id)
 	_info = painted(Rect2(884, 100, 516, 590), _paint_info, _page)
+	if side == "kacak":
+		var any := UiTheme.button("RASTGELE GÖREV", begin_random, "Ghost", Vector2(290, 76))
+		add(any, Rect2(790, 0, 290, 76), _page)
+		side_buttons["rastgele"] = any
 	go = UiTheme.button("BAŞLA", begin, "Primary", Vector2(468, 122))
 	go.add_theme_font_size_override("font_size", 66)
 	add(go, Rect2(908, 548, 468, 122), _page)
@@ -159,7 +163,7 @@ func _paint_card(b: Button, i: int, e: Dictionary) -> void:
 	UiTheme.text(b, Vector2(24, 44), "%d" % (i + 1), 40, col.lightened(0.35) if open else UiTheme.MUTED, UiTheme.font(true, true, true))
 	var title := str(e.get("title", ""))
 	b.draw_multiline_string(f, Vector2(24, 76), title, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 40, 29, 2, UiTheme.TEXT if open else UiTheme.MUTED)
-	UiTheme.text(b, Vector2(22, r.size.y - 14), str(TrackDefs.get_def(str(e.get("track", "bogaz"))).title), 22,
+	UiTheme.text(b, Vector2(22, r.size.y - 14), {"paket": "Paket teslimi", "yaris": "Kaçak yarışı", "patlat": "Polis patlat"}.get(str(e.get("goal", "")), "Uzun kaçış") if side == "kacak" else str(TrackDefs.get_def(str(e.get("track", "bogaz"))).title), 22,
 		UiTheme.MUTED if open else Color(UiTheme.MUTED, 0.55), UiTheme.font(false, true))
 	if open:
 		UiTheme.stars(b, Vector2(r.size.x - 62, 30), int(e.get("stars", 0)), 3, 13.0)
@@ -177,7 +181,7 @@ func _paint_info(c: Control) -> void:
 	var f := UiTheme.font(true, true)
 	var cap := UiTheme.font(false, true)
 	c.draw_multiline_string(f, Vector2(28, 62), str(e.get("title", "")), HORIZONTAL_ALIGNMENT_LEFT, 470, 44, 1, UiTheme.TEXT)
-	UiTheme.text(c, Vector2(28, 102), "%s  ·  %s" % ["Açık İstanbul" if side == "kacak" else TrackDefs.get_def(str(e.get("track", "bogaz"))).title,
+	UiTheme.text(c, Vector2(28, 102), "%s  ·  %s" % ["İstanbul dışı" if side == "kacak" else TrackDefs.get_def(str(e.get("track", "bogaz"))).title,
 		UiCareer.conditions(str(e.get("weather", "acik")), str(e.get("tod", "gece")))], 26, UiTheme.MUTED, cap)
 	UiTheme.text(c, Vector2(28, 148), "ARANMA" if side == "kacak" else "TEHLİKE", 22, UiTheme.MUTED, cap)
 	UiTheme.stars(c, Vector2(212, 141), int(e.get("heat", 1)), 5, 13.0, col.lightened(0.25))
@@ -210,6 +214,24 @@ func begin() -> void:
 		dialogue = null
 		start.emit(UiCareer.opts_for(id)))
 	add_child(dialogue)
+
+## A new job every time: a delivery, a race or a long escape, as hard as the nights already won.
+static func random_job() -> Dictionary:
+	var done := 0
+	for e in UiCareer.chase_series("kacak"):
+		done += 1 if int(e.get("stars", 0)) > 0 else 0
+	var o := Game.RACE_DEFAULTS.duplicate()
+	var goal: String = ["paket", "paket", "yaris", "yaris", "paket", "kac"][randi() % 6]
+	var top := clampi(1 + done / 3, 1, 5)
+	o.merge({"mode": "kacak", "city": true, "track": "istanbul", "traffic": true, "laps": 5, "skills": true, "seconds": 90,
+		"goal": goal, "goal_n": 1 + randi() % 2 if goal == "paket" else 0, "heat": maxi(1, top - randi() % 2),
+		"tod": ["gece", "aksam", "gunduz"][randi() % 3], "weather": ["acik", "acik", "acik", "yagmur"][randi() % 4],
+		"title": {"paket": "Kurye İşi", "yaris": "Kaçak Yarışı", "kac": "Uzun Kaçış"}[goal]}, true)
+	return o
+
+func begin_random() -> void:
+	if dialogue == null:
+		start.emit(random_job())
 
 ## Talk -> episode list -> side choice -> hub.
 func handle_back() -> bool:

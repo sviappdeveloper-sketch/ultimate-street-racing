@@ -63,6 +63,8 @@ func build(t: TrackData) -> void:
 	_build_posts()
 	_build_gantries()
 	_build_oncoming()
+	for q: Array in GuideRail.join(GuideRail.bends(t, 330.0, 0.40)):
+		GuideRail.along(self, t, q[0], q[1], q[2], (0.95 if q[0] > 0.0 else 0.65), false)
 	_extras = Extras.new()
 	add_child(_extras)
 	_extras.setup(self)

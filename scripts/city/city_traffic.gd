@@ -36,6 +36,7 @@ class Agent:
 	var heavy := false          # heavy unit, from heat 4
 	var searching := false      # reached the last sighting, now combing the streets
 	var block_id := -1
+	var racer := false          # another driver of a race night: CityMission steers it
 
 var map: CityMap
 var player: CityCar
@@ -82,7 +83,7 @@ func setup(m: CityMap, p: CityCar, r: Node) -> void:
 	player = p
 	ride = r
 	rng.randomize()
-	for i in TRAFFIC:
+	for i in (TRAFFIC if not map.country else 12):
 		agents.append(_make(false))
 	for i in PATROLS:
 		agents.append(_make(true))
@@ -145,11 +146,67 @@ func _make(cop: bool, heavy := false) -> Agent:
 	a.speed = rng.randf_range(10.0, 15.0) if not cop else 13.0
 	return a
 
+## Roads with a hash cell within reach of the player.
+func _roads_near(reach: float) -> Array:
+	var seen := {}
+	var c := int(ceil(reach / CityMap.CELL))
+	var cx := floori(player.pos.x / CityMap.CELL)
+	var cz := floori(player.pos.z / CityMap.CELL)
+	for dz in range(-c, c + 1):
+		for dx in range(-c, c + 1):
+			for e: int in map._hash.get(Vector2i(cx + dx, cz + dz), PackedInt32Array()):
+				seen[e] = true
+	return seen.keys()
+
+## A patrol car waiting beside the road at a watched place.
+func post(at: Vector3, yaw: float, heavy := false) -> Agent:
+	var a := _make(true, heavy)
+	a.parked = true
+	a.car.place_at(at, yaw)
+	a.car.vel = Vector3.ZERO
+	a.prev_xf = _pose(a.car)
+	a.curr_xf = a.prev_xf
+	a.vis.visible = true
+	if a.vis.has_method("set_siren"):
+		a.vis.set_siren(true)
+	agents.append(a)
+	return a
+
+## Another driver for a race night.
+func racer(body: String, level: int) -> Agent:
+	var a := Agent.new()
+	a.racer = true
+	a.car = CityCar.new()
+	var st := Game.car_stats(body)
+	st.accel = maxf(float(st.accel), 15.0 + level)
+	st.grip = maxf(float(st.grip), 8.4)
+	a.car.setup_city(st, map)
+	a.car.frozen = false
+	a.car.knock = false
+	var v := CarVisual.new()
+	add_child(v)
+	v.call("setup_car", {"body": body, "paint": Color(0.012, 0.013, 0.016), "helmet": Color(0.05, 0.05, 0.06), "police": false}, false)
+	v.set_headlights(true)
+	a.vis = v
+	agents.append(a)
+	return a
+
+## Somebody has reported the car: the police know where it is again.
+func tip_off() -> void:
+	if heat > 0 and phase == "cooldown":
+		last_seen = player.pos
+		_dist_t = 0.0
+		for a in agents:
+			a.searching = false
+
 ## Put an agent on a road somewhere between `lo` and `hi` metres from the player.
 func _spawn(a: Agent, lo: float, hi: float) -> void:
+	var around := _roads_near(hi)
+	if around.is_empty():
+		return
 	for tries in 60:
-		var e := rng.randi() % map.ea.size()
-		if map.ekind[e] in ["bridge", "tunnel"] or map.edge_len(e) < 40.0:
+		var e: int = around[rng.randi() % around.size()]
+		if map.ekind[e] in ["bridge", "tunnel"] or map.edge_len(e) < (40.0 if not map.country else 30.0):
 			continue
 		var t := rng.randf_range(0.2, 0.8)
 		var pa := map.nodes[map.ea[e]]
@@ -158,7 +215,12 @@ func _spawn(a: Agent, lo: float, hi: float) -> void:
 		var d := Vector2(p.x - player.pos.x, p.z - player.pos.z).length()
 		if d < lo or d > hi:
 			continue
+		# outside the city the police come up from behind: a wall of cars from the front is no chase
+		if map.country and a.cop and heat > 0 and tries < 45 and (p - player.pos).dot(player.forward()) > -0.3 * d:
+			continue
 		var fwd_a := rng.randf() < 0.5
+		if map.country and a.cop and heat > 0:
+			fwd_a = (map.nodes[map.eb[e]] - map.nodes[map.ea[e]]).dot(player.pos - p) > 0.0
 		var from := map.ea[e] if fwd_a else map.eb[e]
 		var to := map.eb[e] if fwd_a else map.ea[e]
 		var dir := (map.nodes[to] - map.nodes[from])
@@ -211,7 +273,9 @@ func step(dt: float) -> void:
 					a.chasing = true
 					a.searching = false
 			continue
-		if a.parked:
+		if a.racer:
+			pass
+		elif a.parked:
 			a.inp.throttle = 0.0
 			a.inp.steer = 0.0
 			a.inp.brake = 1.0
@@ -221,7 +285,7 @@ func step(dt: float) -> void:
 		a.car.step(a.inp, dt)
 		a.prev_xf = a.curr_xf
 		a.curr_xf = _pose(a.car)
-		if a.parked:
+		if a.parked or a.racer:
 			continue
 		# far away and not chasing: reappear somewhere near the player
 		var d := Vector2(a.car.pos.x - player.pos.x, a.car.pos.z - player.pos.z).length()
@@ -293,6 +357,12 @@ func _drive(a: Agent, dt: float) -> void:
 		if near_player.length() < 70.0 and absf(player.pos.y - c.pos.y) < 4.0:
 			aim = player.pos + player.vel * 0.35
 			want_speed = player.vel.length() + 12.0
+			if map.country and c.forward().dot(player.forward()) < -0.3 and player.vel.length() > 14.0:
+				# meeting head on: pass alongside, then turn round behind
+				var pf := player.forward()
+				var pr := Vector3(-pf.z, 0, pf.x)
+				aim = player.pos + pr * (4.2 if (c.pos - player.pos).dot(pr) >= 0.0 else -4.2)
+				want_speed = 20.0
 	# slow for the turn at the junction ahead
 	var to_node := Vector2(target.x - c.pos.x, target.z - c.pos.z).length()
 	if not a.chasing or near_player.length() > 70.0 or phase == "cooldown":
@@ -350,7 +420,7 @@ func _contacts() -> void:
 				_wanted("POLİSE ÇARPTIN!")
 			if heat > 0:
 				_ram(a, rel)
-		elif rel > 8.0 and heat == 0 and _cop_near(player.pos, 70.0):
+		elif not a.racer and rel > 8.0 and heat == 0 and _cop_near(player.pos, 70.0):
 			_wanted("POLİS KAZAYI GÖRDÜ!")
 	# racing past a patrol car
 	if heat == 0 and player.vel.length() > 38.0 and _cop_near(player.pos, 30.0):
@@ -398,7 +468,7 @@ func _ram(a: Agent, rel: float) -> void:
 		chase_score += pts
 		ride.call("on_chase", "points", str(pts))
 	if player.shield_t <= 0.0:
-		player.hp = maxf(0.05, player.hp - (1.0 - player.armor) * d * 0.32 * [1.0, 0.56, 0.38, 0.2, 0.14][heat - 1] * (1.6 if a.heavy else 1.0))
+		player.hp = maxf(0.05, player.hp - (1.0 - player.armor) * d * 0.32 * [1.0, 0.56, 0.38, 0.2, 0.14][heat - 1] * (1.6 if a.heavy else 1.0) * ((0.5 if heat <= 2 else 0.75) if map.country else 1.0))
 	# a police car takes 3-4 hard hits (a heavy unit 5-6), wearing down with each one;
 	# one bump is one hit, however many frames the cars stay in contact
 	if _time < float(_dmg_cd.get(a, -1.0)) or rel < 4.0:
@@ -504,7 +574,7 @@ func _chase(dt: float) -> void:
 	# caught when boxed in
 	var slow := player.vel.length() < 9.0
 	if nearest < 10.0 and slow:
-		bust = minf(1.0, bust + dt / 2.6)
+		bust = minf(1.0, bust + dt / (4.0 if map.country else 2.6))
 	else:
 		bust = maxf(0.0, bust - dt / 3.0)
 	# out of sight the chase cools down, faster when hidden or far from the search area
@@ -548,7 +618,7 @@ func _under_cover() -> bool:
 
 func _end(how: String) -> void:
 	var bonus := 0
-	if how == "escaped":
+	if how == "escaped" or how == "done":
 		bonus = 500 * heat
 		banked += chase_score + bonus
 	_last_summary = {"how": how, "bounty": chase_score + bonus, "heat": heat, "time": pursuit_t, "takedowns": takedowns,
@@ -643,8 +713,8 @@ func _place_block() -> bool:
 		seg.y = 0.0
 		var L := seg.length()
 		dir = seg / maxf(L, 0.01)
-		if dist + L > 150.0 and map.ekind[f_e] in ["street", "avenue", "coast", "highway"] and L > 60.0:
-			var at_d := clampf(150.0 - dist, 30.0, L - 25.0)
+		if dist + L > 150.0 and map.ekind[f_e] in ["street", "avenue", "coast", "highway", "country"] and L > 54.0:
+			var at_d := clampf(150.0 - dist, 24.0, maxf(L - 22.0, 25.0))
 			_build_block(f_e, node, at_d, dir)
 			return true
 		dist += L
@@ -661,7 +731,7 @@ func _build_block(e: int, from_node: int, at_d: float, dir: Vector3) -> void:
 	var t := at_d / L if map.ea[e] == from_node else 1.0 - at_d / L
 	var at := map.nodes[from_node] + dir * at_d
 	at.y = map.height_at(e, t)
-	var gap := 4.2 if hw < 6.5 else 5.0
+	var gap := 6.2 if map.country else (4.2 if hw < 6.5 else 5.0)
 	var side: int = [-1, 0, 1][rng.randi() % 3]
 	# the cars fill the road but for one gap, on one side or in the middle
 	var gap_x: float = side * (hw - gap * 0.5 - 0.3)
@@ -755,7 +825,7 @@ func _route_field(target: Vector3, e: int) -> void:
 	while not heap.is_empty():
 		var top: Array = _pop(heap)
 		var u: int = top[1]
-		if top[0] > _dist[u]:
+		if top[0] > _dist[u] + 0.01:
 			continue
 		for f: int in map.adj[u]:
 			var v := map.eb[f] if map.ea[f] == u else map.ea[f]
@@ -813,7 +883,7 @@ func present(dt: float) -> void:
 		if far:
 			continue
 		a.vis.global_transform = xf
-		if a.cop:
+		if a.cop or a.racer:
 			(a.vis as CarVisual).sync(a.car, a.inp, dt)
 			if a.audio:
 				a.audio.sync(a.car, dt)
@@ -831,7 +901,9 @@ func dots() -> Array:
 	for a in agents:
 		if a.car.out:
 			continue
-		if a.cop:
+		if a.racer:
+			out.append([a.car.pos, Color(1.0, 0.75, 0.1), true])
+		elif a.cop:
 			out.append([a.car.pos, (Color(1, 0.15, 0.1) if blink else Color(0.2, 0.4, 1.0)) if a.chasing or a.parked else Color(0.3, 0.5, 1.0), true])
 		else:
 			out.append([a.car.pos, Color(0.75, 0.78, 0.85), false])

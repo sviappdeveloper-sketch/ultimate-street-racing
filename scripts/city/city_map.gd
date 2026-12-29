@@ -14,8 +14,9 @@ const DECK_Y := 22.0          # Boğaziçi Köprüsü deck
 const DEAD_END_STOP := 3.4    # a car's centre stops this far before a road's end
 
 const HW := {"street": 5.6, "avenue": 7.6, "coast": 7.6, "bridge": 8.6, "lowbridge": 7.6, "tunnel": 7.0,
-	"road": 5.4, "highway": 10.6, "alley": 3.6, "trench": 7.0}
+	"road": 5.4, "country": 8.0, "highway": 10.6, "alley": 3.6, "trench": 7.0}
 const SPECIAL := ["bridge", "tunnel", "lowbridge", "trench"]
+const RAILED := ["highway", "country"]
 const NORTH_Z := -2350.0      # the northern highway
 const DECK_N := 30.0          # its bridge deck over the strait
 
@@ -31,6 +32,7 @@ var districts: Array = []               # {name, side}
 var _hash := {}                         # Vector2i -> PackedInt32Array of edges
 var rng := RandomNumberGenerator.new()
 var build_ms := 0
+var country := false        # the long roads outside the city: chase nights run there
 
 const DISTRICT_NAMES := ["Sultanahmet", "Fatih", "Karaköy", "Beyoğlu", "Taksim", "Beşiktaş", "Levent", "Ortaköy",
 	"Beylerbeyi", "Üsküdar", "Çamlıca", "Kadıköy", "Sarıyer", "Esenler", "Bakırköy", "Beykoz", "Ataşehir", "Maltepe"]
@@ -103,7 +105,22 @@ func place_at(e: int, p: Vector3) -> String:
 				return "Galata Köprüsü" if p.x > -650.0 else "Atatürk Köprüsü"
 			"highway":
 				return "Kuzey Marmara Otoyolu" if p.z < -1800.0 else "Çevre Yolu"
+	if country:
+		return country_name(p.x, p.z)
 	return district_of(p.x, p.z)
+
+static func country_name(x: float, z: float) -> String:
+	if europe(x, z):
+		if z < -1500.0:
+			return "Terkos Gölü Yolu"
+		if x < -1500.0:
+			return "Çatalca" if z < 0.0 else "Silivri"
+		return "Kemerburgaz Ormanı" if z < -300.0 else "Trakya Kırları"
+	if z < -1500.0:
+		return "Şile Yolu"
+	if x > 1700.0:
+		return "Ömerli Barajı" if z < 0.0 else "Gebze Yolu"
+	return "Polonezköy" if z < 0.0 else "Aydos Ormanı"
 
 # ---------------------------------------------------------------- building
 
@@ -121,6 +138,70 @@ func build() -> void:
 	_prune_short()
 	_finish()
 	build_ms = Time.get_ticks_msec() - t0
+
+## The country outside Istanbul: a few very long, winding roads, the highways with their bridge, the shore
+## roads and the undersea tunnel. Hardly any junctions, no dead ends, no city.
+func build_country() -> void:
+	var t0 := Time.get_ticks_msec()
+	country = true
+	rng.seed = 7734
+	# [along x?, fixed coordinate, from, to, swing, wave length, phase]
+	for r: Array in [
+			[true, -1640.0, -2880.0, 100.0, 120.0, 1250.0, 0.4], [true, -820.0, -2880.0, 100.0, 150.0, 1050.0, 2.0], [true, 40.0, -2880.0, 100.0, 120.0, 1400.0, 4.1],
+			[true, 908.0, -2880.0, 100.0, 105.0, 1150.0, 1.0],
+			[false, -2050.0, -2480.0, 1200.0, 130.0, 1300.0, 0.0], [false, -1420.0, -2480.0, 1200.0, 150.0, 1150.0, 2.6],
+			[true, -1500.0, 300.0, 2880.0, 130.0, 1150.0, 1.3], [true, -640.0, 300.0, 2880.0, 150.0, 1300.0, 3.0], [true, 200.0, 300.0, 2880.0, 140.0, 1050.0, 5.0], [true, 840.0, 300.0, 2880.0, 90.0, 1200.0, 0.8],
+			[false, 1330.0, -2480.0, 1200.0, 140.0, 1250.0, 1.7], [false, 2130.0, -2480.0, 1200.0, 120.0, 1400.0, 3.6]]:
+		var pts := []
+		var u: float = r[2]
+		while u <= r[3]:
+			var w: float = r[1] + r[4] * sin(u / r[5] * TAU + r[6]) + r[4] * 0.35 * sin(u / r[5] * TAU * 2.3 + r[6] * 2.0)
+			pts.append(Vector2(u, w) if r[0] else Vector2(w, u))
+			u += 58.0
+		_polyline(pts, "country")
+	_coasts()
+	_highways()
+	_marmaray()
+	_split_crossings()
+	_prune_short()
+	for e in ea.size():
+		if not edead[e] and ekind[e] in ["coast", "street", "road", "avenue"]:
+			ekind[e] = "country"
+			ehw[e] = HW.country
+	# a road that leads nowhere is taken away back to its last junction
+	var again := true
+	while again:
+		again = false
+		for i in nodes.size():
+			if adj[i].size() == 1:
+				kill_edge(adj[i][0])
+				again = true
+	_finish()
+	_round_off()
+	build_ms = Time.get_ticks_msec() - t0
+
+## Turns the kinks of the country roads into sweeping bends.
+func _round_off() -> void:
+	for pass_ in 14:
+		var next := nodes.duplicate()
+		for i in nodes.size():
+			if adj[i].size() != 2 or nodes[i].y != 0.0:
+				continue
+			var e0: int = adj[i][0]
+			var e1: int = adj[i][1]
+			if ekind[e0] in SPECIAL or ekind[e1] in SPECIAL:
+				continue
+			var a := nodes[eb[e0] if ea[e0] == i else ea[e0]]
+			var b := nodes[eb[e1] if ea[e1] == i else ea[e1]]
+			var turn := PI - Vector2(a.x - nodes[i].x, a.z - nodes[i].z).angle_to(Vector2(b.x - nodes[i].x, b.z - nodes[i].z))
+			turn = absf(wrapf(turn, -PI, PI))
+			if turn < 0.16 and pass_ > 1:
+				continue
+			var p := nodes[i].lerp((a + b) * 0.5, 0.45)
+			if shore(p.x, p.z) > 14.0:
+				next[i] = p
+		nodes = next
+	_rehash()
 
 func add_node(p: Vector3) -> int:
 	nodes.append(p)
@@ -201,6 +282,20 @@ func _polyline(pts: Array, kind: String) -> Array:
 	var out := []
 	var prev := -1
 	for p: Vector2 in pts:
+		if country and prev >= 0 and shore(p.x, p.y) < 10.0:
+			# run on to the water's edge, across the shore road
+			var good := _flat(prev)
+			var bad := p
+			for k in 12:
+				var m := good.lerp(bad, 0.5)
+				if shore(m.x, m.y) > 11.0:
+					good = m
+				else:
+					bad = m
+			if good.distance_to(_flat(prev)) > 3.0:
+				var last := add_node(Vector3(good.x, 0.0, good.y))
+				add_edge(prev, last, kind)
+				out.append(last)
 		if absf(p.x) > OUTER - 15.0 or absf(p.y) > OUTER - 15.0 or shore(p.x, p.y) < 10.0:
 			prev = -1
 			continue
@@ -253,6 +348,8 @@ func _coasts() -> void:
 	var coast_nodes := []
 	for line: Array in [a, b, c]:
 		coast_nodes.append_array(_polyline(line, "coast"))
+	if country:
+		return
 	# the city grid meets the coast roads: drop grid pieces that would crowd them, then link up
 	var coast_edges := []
 	for e in ea.size():
@@ -498,12 +595,15 @@ func _highways() -> void:
 		var leg := []
 		var z := NORTH_Z + 125.0
 		var xl := side * (OUTER - 220.0)
-		while z < 980.0:
+		while z < (980.0 if not country else 1230.0) and (not country or shore(xl, z) > 12.0):
 			leg.append(Vector3(xl + 30.0 * sin(z / 900.0), 0.0, z))
 			z += 130.0
 		var ln := _chain(leg, "highway")
 		add_edge((wn[0] if side < 0.0 else en[-1]), ln[0], "highway")
-		_link_end(ln[-1], 420.0, ln)
+		if not country:
+			_link_end(ln[-1], 420.0, ln)
+	if country:
+		return
 	# straight radials from the north into the city
 	for rx: float in [-760.0, 1080.0]:
 		var line := []
@@ -737,7 +837,8 @@ func edge_len(e: int) -> float:
 
 ## Width that cars may use on edge e (half): the road plus its pavement, bridges only the deck.
 func drive_hw(e: int) -> float:
-	return ehw[e] + (0.3 if ekind[e] in SPECIAL else WALK - 0.6)
+	# where a parapet or rail stands beside the road, that is the wall; in town it is the building line
+	return ehw[e] + (0.3 if ekind[e] in SPECIAL or ekind[e] in RAILED else WALK - 0.6)
 
 ## The road under (x, y, z): [edge, t, distance from the centre line, height] of the road that
 ## holds the point best, edge -1 when none is near. `reach` limits the height difference.
