@@ -1,5 +1,6 @@
-name: Play AAB (imzasiz)
-# Imza anahtari burada yok: paket imzasiz derlenir, "aab-derleme" dalina parca parca konur, imza disarida atilir.
+name: Play AAB (imzali)
+# Anahtar depoda yok: GitHub Secrets (USR_KEYSTORE_BASE64, USR_KEYSTORE_PASSWORD, USR_KEY_ALIAS, USR_KEY_PASSWORD)
+# icinden okunur, paket imzalanip "aab-derleme" dalina parca parca konur. Anahtar dosyasi isin sonunda silinir.
 on:
   push:
     branches: [magaza]
@@ -26,6 +27,10 @@ jobs:
           unzip -qo -j /tmp/t.tpz -d $T; rm /tmp/t.tpz
           mkdir -p android/build; unzip -qo $T/android_source.zip -d android/build
           echo -n 4.5.1.stable > android/.build_version; touch android/build/.gdignore
+          # Android 16 bu izin olmadan geri tusunu oyuna iletmez (hedef 36), deneme surumuyle ayni
+          M=android/build/AndroidManifest.xml; [ -f $M ] || M=android/build/src/main/AndroidManifest.xml
+          sed -i -E 's/<application( |$)/<application android:enableOnBackInvokedCallback="false" /' $M
+          test "$(grep -c enableOnBackInvokedCallback $M)" = 1
           grep -nE "compileSdk|targetSdk|buildTools|ndkVersion" android/build/config.gradle
           sed -i -E 's/(compileSdk *: *)35/\136/; s/(targetSdk *: *)35/\136/' android/build/config.gradle
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;35.0.0" "build-tools;35.0.1" >/dev/null || true
@@ -34,11 +39,27 @@ jobs:
           godot --headless --import || true
           mkdir -p builds; godot --headless --export-release Play "$PWD/builds/UltimateStreetRacing.aab"
           ls -la builds; test -s builds/UltimateStreetRacing.aab
+      - name: Imzala
+        env:
+          KS_B64: ${{ secrets.USR_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.USR_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.USR_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.USR_KEY_PASSWORD }}
+        run: |
+          set -eo pipefail
+          test -n "$KS_B64" && test -n "$KS_PASS" && test -n "$KEY_ALIAS" || { echo "Imza ayarlari eksik"; exit 1; }
+          KS="$RUNNER_TEMP/usr-upload.jks"; trap 'rm -f "$KS"' EXIT
+          printf '%s' "$KS_B64" | tr -d ' \r\n' | base64 -d > "$KS"
+          jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$KS" -storepass:env KS_PASS -keypass:env "$( [ -n "$KEY_PASS" ] && echo KEY_PASS || echo KS_PASS )" builds/UltimateStreetRacing.aab "$KEY_ALIAS" >/dev/null
+          jarsigner -verify builds/UltimateStreetRacing.aab | grep -q "jar verified"
+          keytool -list -v -keystore "$KS" -storepass:env KS_PASS -alias "$KEY_ALIAS" | grep -E "SHA1:|SHA256:" > "$RUNNER_TEMP/parmak-izi.txt"
+          cat "$RUNNER_TEMP/parmak-izi.txt"
+          rm -f "$KS"
       - name: Sonucu dala koy
         if: always()
         run: |
-          mkdir /tmp/o; cp "$RUNNER_TEMP/log.txt" /tmp/o/ || true
+          mkdir /tmp/o; cp "$RUNNER_TEMP/log.txt" /tmp/o/ || true; cp "$RUNNER_TEMP/parmak-izi.txt" /tmp/o/ 2>/dev/null || true
           if [ -s builds/UltimateStreetRacing.aab ]; then (cd builds; sha256sum UltimateStreetRacing.aab > /tmp/o/sha256.txt; split -b 45m UltimateStreetRacing.aab /tmp/o/aab.); fi
           cd /tmp/o; echo "$GITHUB_SHA" > kaynak.txt; git init -q -b aab-derleme; git config user.name bot; git config user.email bot@users.noreply.github.com
-          git add -A; git commit -qm "Imzasiz AAB $GITHUB_SHA"
+          git add -A; git commit -qm "Imzali AAB $GITHUB_SHA"
           git push -f "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" aab-derleme
