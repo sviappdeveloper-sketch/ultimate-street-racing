@@ -26,7 +26,7 @@ func build(world: Node3D) -> void:
 	_templates()
 	_barriers()
 	_lamps()
-	_corner_boards()
+	# bends are marked by GuideRail (track_world.gd)
 	_tunnel()
 	_bridge()
 	_street_city()

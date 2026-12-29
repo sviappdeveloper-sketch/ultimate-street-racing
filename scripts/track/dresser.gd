@@ -46,7 +46,7 @@ func dress() -> void:
 	_cliffs()
 	_barriers_generic()
 	_lamps_generic()
-	_corner_boards()
+	# bends are marked by GuideRail (track_world.gd)
 	for rg: Array in _zone_range("tunnel"):
 		_tunnel_at(rg[0], rg[1])
 	for rg: Array in _bridge_ranges():

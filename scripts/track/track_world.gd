@@ -89,6 +89,9 @@ func build(t: TrackData) -> void:
 		_commit_chunks()
 		dr.commit_multi(_multi)
 		used_props = dr.used
+	for q: Array in GuideRail.join(GuideRail.bends(t)):
+		if not t.zone_at(q[1]) in ["tunnel", "bridge"] and not t.zone_at(q[2]) in ["tunnel", "bridge"]:
+			GuideRail.along(self, t, q[0], q[1], q[2], 0.30, false)
 	_extras = Extras.new()
 	add_child(_extras)
 	_extras.setup(self)

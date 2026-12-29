@@ -40,3 +40,12 @@ Testler: `tests/city_night_test.tscn`, `tests/net_city_test.tscn`, `tests/city_p
 **Araçlar:** Godot 4.5.1. Testler: `godot --headless res://tests/<ad>.tscn` (flow, net, ui_touch, ui_nav, car_api, audio, tap) ve `-s res://tests/sim_test.gd`, `story_check.gd`, `tracks_test.gd`. Görüntü: `tests/tour.tscn -- short <durak>`, `tests/car_sheet.sh`.
 **İmza:** 0.5.0'dan beri test APK'ları Claude Duet proje klasöründeki `ultimate-street-racing/usr-test.keystore` ile imzalanır (alias `usrtest`, şifre `android`, yalnızca test için). 0.4.0 başka anahtarla imzalıydı, 0.5.0 kurulmadan önce eskisi silinmeli.
 **APK üretimi (Android SDK yok):** dışa aktarımda `package/signed=false` geçici yapılır, Editor Settings'te sahte `platform-tools/adb` ve `build-tools/*/apksigner` bulunan bir klasör gösterilir, sonra `uber-apk-signer` ile imzalanır.
+
+## 30 Aralık 2026: deneme 17 (`reklam` dalı, mağazaya gitmedi)
+- **Ayrıntılı araba:** `tools/car_hero.py` + `car_hero_parts.py`, Khronos "Car Concept" (CC BY 4.0, künye AYARLAR'da ve CREDITS.md'de zorunlu) modelinden `falkon.glb` ve `falkon_lod1.glb` üretir. `hd_*` yüzeylerin malzemesi `scripts/car/car_hd.gd`, `assets/cars/hd/`.
+- **Gündüz otoyolları:** `scripts/core/track_real.gd` (oto_sehir, oto_orman, oto_kir), dünya `scripts/real/real_world.gd` (TrackWorld'den), shader'lar `shaders/real/`, dokular ve ağaçlar `tools/real_assets.py`. Boya ve cam yansıması `car_env.gdshaderinc` içindeki `real_env` (global `car_env_mix`, `car_env_tex`, `car_env_shift`). Trafik tek yön (`TrackData.one_way`).
+- **Açılış:** pistler `main.gd` `_open_track` ile arka iş parçacığında kurulur; dünya kurarken `Quality` sinyali bağlanmaz (`_enter_tree`'de). `_settle` yükleme ekranını kareler düzelene kadar tutar, efektleri bir kez gösterir.
+- **Çıkış:** `scripts/core/app_exit.gd` Android'de önce arka plana alır, sonra süreci bitirir (mağaza sürümündeki "bir hata ile karşılaştı" uyarısının en olası nedeni; Play kayıtlarında henüz veri yoktu).
+- **Yön şeridi:** `scripts/track/guide_rail.gd` + `shaders/guide.gdshader`: kapalı yan yollar, keskin virajların dışı, çıkmaz sokaklar. Tek parça.
+- Görüntü testleri: `real_shots`, `guide_shots`, `bend_shots`; süre: `hitch`, `boot_time`.
+- `magaza` dalına taşınacaklar: deneme 16 ve 17 düzeltmeleri (kullanıcı onayı bekleniyor).
