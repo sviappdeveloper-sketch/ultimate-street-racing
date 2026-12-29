@@ -113,7 +113,7 @@ func _apply_theme(weather: String, tod: String) -> void:
 			oc_hi = Vector3(0.34, 0.19, 0.09) if not night else Vector3(0.02, 0.015, 0.012)
 			oc_warm = Vector3.ZERO
 	var key_dir: Vector3 = p.key
-	sun.look_at_from_position(Vector3.ZERO, -key_dir.normalized(), Vector3.UP)
+	sun.basis = Basis.looking_at(-key_dir.normalized(), Vector3.UP)
 	sun.light_color = sun_col
 	sun.light_energy = sun_e
 	fill.light_color = p.fill
@@ -209,7 +209,7 @@ func _set_flakes(kind: String) -> void:
 		return
 	var sand := kind == "firtina"
 	var night: bool = world.tod == "gece"
-	var q := get_node_or_null("/root/Quality")
+	var q := Quality
 	var density: float = q.particle_density() if q else 0.7
 	var u := {"box": Vector3(30.0, 9.0, 34.0) if sand else Vector3(28.0, 14.0, 32.0),
 		"wind": Vector3(17.0, -0.8, 5.0) if sand else Vector3(0.9, -2.3, 0.4),
@@ -263,7 +263,7 @@ func _apply_bogaz(weather: String, tod: String) -> void:
 			p = {"sun": Color(0.55, 0.66, 0.95), "sun_e": 0.3, "amb": Color(0.34, 0.40, 0.64), "amb_e": 1.05,
 				"fill": Color(0.65, 0.52, 0.85), "fill_e": 0.18, "fog": Color(0.075, 0.09, 0.155), "fog_d": 0.0030,
 				"scatter": 0.0, "sat": 1.04, "exp": 1.1}
-	sun.look_at_from_position(Vector3.ZERO, -key_dir.normalized(), Vector3.UP)
+	sun.basis = Basis.looking_at(-key_dir.normalized(), Vector3.UP)
 	sun.light_color = p.sun
 	sun.light_energy = p.sun_e
 	fill.light_color = p.fill
@@ -285,7 +285,7 @@ func _set_rain(night: float) -> void:
 	if _rain:
 		_rain.visible = raining
 		_mat.set_shader_parameter("tint", Vector3(0.42, 0.50, 0.66).lerp(Vector3(0.30, 0.40, 0.66), night))
-		var q := get_node_or_null("/root/Quality")
+		var q := Quality
 		var density: float = q.particle_density() if q else 0.7
 		_mat.set_shader_parameter("density", density)
 	_vel = Vector3.ZERO

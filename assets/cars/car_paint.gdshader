@@ -88,6 +88,20 @@ void fragment() {
 		col = mix(col, vec3(0.42, 0.43, 0.45), scratch * 0.85);
 		gl *= 1.0 - clamp(grime + damage * 0.3, 0.0, 0.85);
 	}
+	if (car_env_mix > 0.5 && studio < 0.5) {
+		// daylight: metallic base under a clear coat, lit by the real sun and sky, mirroring the panorama
+		float fl = h3(floor(lpos * 900.0));
+		float near = 1.0 - smoothstep(2.5, 7.0, length(wpos - CAMERA_POSITION_WORLD));
+		vec3 soft = real_env(r, wpos, 4.5);
+		float fr = 0.075 + 0.925 * pow(1.0 - ndv, 4.0);
+		vec3 deep = col * mix(0.55, 1.0, ndv);
+		NORMAL = nv;
+		ALBEDO = deep * (0.50 + (fl - 0.5) * 0.16 * near * calm);
+		METALLIC = 0.0;
+		ROUGHNESS = mix(0.32, 0.7, clamp(1.0 - gl, 0.0, 1.0));
+		SPECULAR = 0.55;
+		EMISSION = (col * soft * (0.22 + 0.22 * fl * near) + e * fr * gl * 1.35) * mix(0.35, 1.0, calm);
+	} else {
 	float lum = dot(col, vec3(0.299, 0.587, 0.114));
 	// metallic base: darker at grazing angles; pale paints are held back so that highlights still have room
 	vec3 base = col * mix(0.60, 1.10, ndv) * mix(1.0, 0.66, smoothstep(0.35, 0.8, lum));
@@ -120,5 +134,6 @@ void fragment() {
 	ROUGHNESS = 0.42;
 	SPECULAR = 0.2;
 	EMISSION = base * amb * 0.07 + col * e * 0.20 * mix(0.5, 1.0, mirrored_sky) + (e * f * 0.4 + coat) * gl * calm;
+	}
 	}
 }

@@ -78,3 +78,14 @@ Motorlar, efektler, ortam sesleri ve sirenler gerçek kayıtlardan; müzikler ha
 | Serbest sürüş | Drive | Zane Little Music | https://opengameart.org/content/drive-0 | CC0 1.0 |
 
 Yalnızca arayüz sesleri (tıklama, geri sayım, kazanma/kaybetme ve ödül ezgileri, nitro zamanlama sinyalleri, telsiz bipleri, kalkan ve şok efektleri) bu proje için sentezlenmiştir.
+
+### Gündüz otoyolları ve ayrıntılı araba
+
+| Kullanım | Kaynak | Yazar | Lisans |
+|---|---|---|---|
+| Falkora GT modeli (değiştirildi: logolar, plaka, silecekler çıkarıldı; ışık çizgisi, plaka, egzoz, difüzör, kanat bizim) | Car Concept, https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept | © 2024 Darmstadt Graphics Group GmbH; model ve dokular Eric Chadwick, Unity Fan'ın CC0 "Free Concept Car 004" modelinden | CC BY 4.0 |
+| Asfalt, beton, çim, sıva, kabuk, kiremit, yaprak dokuları | asphalt_02, asphalt_track, concrete_wall_008, leafy_grass, sparse_grass, plastered_wall_05, bark_platanus, island_tree_02, fir_tree_01 (polyhaven.com) | Poly Haven | CC0 1.0 |
+| Gökyüzü | kloofendal_48d_partly_cloudy_puresky (polyhaven.com) | Poly Haven | CC0 1.0 |
+| Tabela yazı tipi (resme basılı) | Overpass | Red Hat / Delve Fonts | OFL 1.1 |
+
+Tabelalar, bina cepheleri, ağaçlar, yol yıpranması ve çevre bu proje için üretildi (tools/real_assets.py, scripts/real/real_world.gd).

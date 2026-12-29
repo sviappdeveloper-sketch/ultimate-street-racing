@@ -17,6 +17,9 @@ void fragment() {
 	float f = 0.07 + 0.93 * pow(1.0 - ndv, 3.0);
 	vec3 refl = fake_env(reflect(v, n), wpos) * f * 0.55 * calm;
 	float a = clamp(0.30 + f * 0.9, 0.0, 0.96);
+	if (car_env_mix > 0.5) {
+		refl *= 1.5;
+	}
 	ALBEDO = vec3(0.012, 0.016, 0.026);
 	ROUGHNESS = 0.08;
 	SPECULAR = 0.6;

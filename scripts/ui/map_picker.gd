@@ -17,6 +17,7 @@ const COLOURS := {
 	"kanyon": ["4a86c8", "f2c08a", "a4472c"], "sahra": ["b9854c", "e8c38a", "c08a4a"], "tropik": ["2496d8", "b8eee4", "2f9a5a"],
 	"volkan": ["35182c", "e2522c", "2c2226"], "liman": ["141c30", "46566e", "333c4a"], "havaalani": ["0b1230", "344a78", "262d3c"],
 	"ring": ["4a8ed8", "cfe4f4", "58884a"], "ring_gece": ["0a1030", "2c3c74", "222c40"], "metropol": ["3f78b8", "c6d6e4", "59606c"],
+	"gercek_sehir": ["5f8fc8", "e4e6e6", "6f7a58"], "gercek_orman": ["5a8ac4", "dfe8ec", "2f5a34"], "gercek_kir": ["6a98cc", "ece6d4", "a89a52"],
 	"ova": ["4a92d8", "d8ecf4", "c8a22c"],
 }
 
@@ -38,10 +39,10 @@ func build() -> void:
 	add(list, Rect2(0, 96, 1424, 594))
 	list.content.add_theme_constant_override("separation", 12)
 	var row: HBoxContainer
-	# the city's streets first, then the circuits
-	var all: Array = TrackCity.ALL.duplicate()
+	# the motorways first, then the city's streets, then the circuits
+	var all: Array = TrackReal.all() + TrackCity.ALL
 	for d: Dictionary in TrackDefs.all():
-		if not d.get("city", false):
+		if not d.get("city", false) and not d.get("real", false):
 			all.append(d)
 	for i in all.size():
 		if i % COLS == 0:

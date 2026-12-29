@@ -1,7 +1,21 @@
+global uniform float car_env_mix;                 // 1 in the daylight motorway world
+global uniform sampler2D car_env_tex : hint_default_black, filter_linear_mipmap, repeat_enable;
+global uniform vec3 car_env_shift;
+
+// Photo-like surroundings: panorama of the motorway (sky, trees, road). Sharp when lod is 0.
+vec3 real_env(vec3 r, vec3 wp, float lod) {
+	vec2 uv = vec2((atan(r.x, -r.z) - car_env_shift.x) / 6.28318531 + 0.5, acos(clamp(r.y, -1.0, 1.0)) / 3.14159265);
+	vec3 c = textureLod(car_env_tex, uv, lod).rgb;
+	return c * c * 8.0;
+}
+
 // Cheap analytic environment: dusk sky, sun side and rows of street lights that slide over the body as it moves.
 const vec3 SUN = vec3(-0.80, 0.25, 0.50);
 
 vec3 fake_env(vec3 r, vec3 wp) {
+	if (car_env_mix > 0.5) {
+		return real_env(r, wp, 0.0);
+	}
 	float h = r.y;
 	vec3 sky = mix(vec3(1.0, 0.50, 0.32), vec3(0.16, 0.26, 0.72), smoothstep(-0.02, 0.55, h));
 	float sd = max(dot(r, normalize(SUN)), 0.0);

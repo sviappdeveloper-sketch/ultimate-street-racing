@@ -22,6 +22,7 @@ var ramps: Array = []              # [{s, lat, width, len, h, roll}]  s = start 
 var bottles: Array = []            # [{s, lat}] nitro pick-ups
 var zones: Array = []              # [{name, from, to}] with from/to in metres
 var districts: Array = []          # [{name, from, to}] place names shown while driving (big maps)
+var one_way := false              # motorway: all traffic runs our way, in lanes
 var open_world := false            # big map: no start gantry, the drive starts anywhere
 
 static func create(def: Dictionary) -> TrackData:
@@ -35,6 +36,7 @@ static func create(def: Dictionary) -> TrackData:
 		t.zones.append({"name": z[0], "from": z[1] * t.length, "to": z[2] * t.length})
 	for z in def.get("districts", []):
 		t.districts.append({"name": z[0], "from": z[1] * t.length, "to": z[2] * t.length})
+	t.one_way = def.get("real", false)
 	t.open_world = def.get("open_world", false)
 	for r in def.get("ramps", []):
 		t.ramps.append({"s": r[0] * t.length, "lat": r[1], "width": r[2], "len": r[3], "h": r[4], "roll": r[5]})

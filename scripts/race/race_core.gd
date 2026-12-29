@@ -181,6 +181,10 @@ func _make_traffic() -> void:
 		var against := i % 3 == 2
 		var s0 := 190.0 + (track.length - 330.0) * (i + r.randf_range(0.1, 0.9)) / n
 		var type := [0, 1, 1, 2, 0, 3, 1, 4, 0, 5][r.randi() % 10] as int
+		if track.one_way:
+			var kind := [3, 1, 0, 3, 2, 1, 4, 1, 3, 0, 5, 1][r.randi() % 12] as int
+			traffic.append({"s0": s0, "v": r.randf_range(18.0, 27.0), "lat": TrackReal.LANE_LAT[3 if kind >= 4 else r.randi() % 4], "type": kind})
+			continue
 		traffic.append({"s0": s0, "v": -r.randf_range(15.0, 20.0) if against else r.randf_range(19.0, 26.0),
 			"lat": -0.56 if against else (0.56 if i % 2 == 0 else 0.12), "type": type})
 

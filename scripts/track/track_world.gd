@@ -99,12 +99,14 @@ func build(t: TrackData) -> void:
 	add_child(_sky_fx)
 	_sky_fx.setup(self)
 	_sky_fx.apply(weather, tod)
-	var q := get_node_or_null("/root/Quality")
-	if q:
-		if not q.changed.is_connected(_apply_quality):
-			q.changed.connect(_apply_quality)
-		_apply_quality()
+	_apply_quality()
 	build_ms = Time.get_ticks_msec() - t0
+
+## Worlds are built on a worker thread, so the quality signal is joined when the world enters the scene.
+func _enter_tree() -> void:
+	if not Quality.changed.is_connected(_apply_quality):
+		Quality.changed.connect(_apply_quality)
+	_apply_quality()
 
 func set_start_lights(n: int) -> void:
 	if _start_mat:
@@ -143,7 +145,7 @@ func flash_cam(i: int) -> void:
 	_extras.flash_cam(i)
 
 func _apply_quality() -> void:
-	var q := get_node_or_null("/root/Quality")
+	var q := Quality
 	if q == null or env == null:
 		return
 	q.configure_environment(env)
@@ -386,7 +388,7 @@ func _make_environment() -> void:
 	sun = DirectionalLight3D.new()
 	add_child(sun)
 	# warm low key from the west-south-west, a bit higher than the visible sun so the road catches it
-	sun.look_at_from_position(Vector3.ZERO, -Vector3(-0.72, 0.42, 0.45).normalized(), Vector3.UP)
+	sun.basis = Basis.looking_at(-Vector3(-0.72, 0.42, 0.45).normalized(), Vector3.UP)
 	sun.light_color = Color(1.0, 0.60, 0.34)
 	sun.light_energy = 1.35
 	sun.shadow_enabled = true
@@ -395,7 +397,7 @@ func _make_environment() -> void:
 	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	fill = DirectionalLight3D.new()
 	add_child(fill)
-	fill.look_at_from_position(Vector3.ZERO, -Vector3(0.7, 0.55, 0.3).normalized(), Vector3.UP)
+	fill.basis = Basis.looking_at(-Vector3(0.7, 0.55, 0.3).normalized(), Vector3.UP)
 	fill.light_color = Color(0.40, 0.52, 1.0)
 	fill.light_energy = 0.35
 	fill.light_specular = 0.3

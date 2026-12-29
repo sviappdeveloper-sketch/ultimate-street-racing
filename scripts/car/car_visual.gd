@@ -134,6 +134,7 @@ var _siren_t := 0.0
 var _siren_mats: Array[StandardMaterial3D] = []
 var _siren_light: OmniLight3D
 var _damage := 0.0
+var _brake_idle := 0.5          # tail lamps when not braking
 var _damage_smoke: GPUParticles3D
 var _bubble: MeshInstance3D
 var _wave: MeshInstance3D
@@ -359,7 +360,7 @@ func sync(sim: CarSim, inp: CarInput, dt: float) -> void:
 
 	# lamps
 	var braking := inp.brake > 0.05 and v > 1.0
-	_brake_mat.emission_energy_multiplier = 5.0 if braking else 0.5
+	_brake_mat.emission_energy_multiplier = 5.0 if braking else _brake_idle
 	_front_mat.emission_energy_multiplier = 5.0 if _headlights else 1.8
 
 	_update_driver(sim, dt)
@@ -631,6 +632,25 @@ func _apply_ghost(on: bool, alpha: float) -> void:
 		mi.material_override = _ghost if on else null
 
 
+## Shows every effect once behind the loading screen, so the phone prepares them before the race starts.
+func warm_up(on: bool) -> void:
+	if not _built:
+		return
+	for f in _flames:
+		f.visible = on
+	for p: GPUParticles3D in _smoke + [_sparks, _wreck_smoke, _damage_smoke]:
+		p.visible = on
+		p.emitting = on
+	for r in _rings:
+		r.visible = on
+	_bubble.visible = on
+	_wave.visible = on
+	if _nitro_light:
+		_nitro_light.visible = on
+	if not on:
+		_reset_effects()
+
+
 func _reset_effects() -> void:
 	_nitro_k = 0.0
 	_level = 0
@@ -790,6 +810,8 @@ func _load_body(body_name: String) -> void:
 		if i >= 2:
 			_rear_contact[i - 2] = Vector3(at.x, 0.0, at.z)
 
+	_brake_idle = 1.6 if body_name == "falkon" and is_player else 0.5
+	_brake_mat.emission_energy_multiplier = _brake_idle
 	_seat = _point(model, "seat", Vector3(-0.36, 0.42, 0.2))
 	_exhausts = [_point(model, "ex_0", Vector3(-0.4, 0.37, 2.2)), _point(model, "ex_1", Vector3(0.4, 0.37, 2.2))]
 	_lamps = [_point(model, "lamp_l", Vector3(-0.65, 0.66, -2.15)), _point(model, "lamp_r", Vector3(0.65, 0.66, -2.15))]
@@ -904,7 +926,7 @@ func _apply_materials(mi: MeshInstance3D) -> void:
 			"baked": mat = MeshBaker.material()      # already merged (stock wheels)
 			"light_brake": mat = _brake_mat
 			"light_front": mat = _front_mat
-			_: mat = _shared_mat(key)
+			_: mat = CarHd.material(key) if key.begins_with("hd_") else _shared_mat(key)
 		mi.set_surface_override_material(i, mat)
 	MeshBaker.bake(mi, [_suit2_mat, _brake_mat, _front_mat] + _siren_mats)
 

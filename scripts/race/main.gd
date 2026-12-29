@@ -26,12 +26,22 @@ var _net_pause: Node
 var mp: Node            # MultiplayerScreen
 var _last_opts := {}
 var _busy := false
+var _building := false
 var _fps: Label
 var _fps_t := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().quit_on_go_back = false
+	if OS.has_feature("mobile") and not OS.has_feature("magaza") and not Game.stats.has("deneme17"):
+		# trial build: the new car and the new motorway are ready at the first start
+		Game.stats["deneme17"] = 1
+		if not Game.owned.has("falkon"):
+			Game.give_car("falkon")
+		Game.owned.falkon.paint = 6
+		Game.select_car("falkon")
+		Game.set_race_opt("track", "oto_sehir")
+		Game.save()
 	overlay = CanvasLayer.new()
 	overlay.layer = 100
 	add_child(overlay)
@@ -68,12 +78,14 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	l.visible = false
+	_load_label = l
+	_open_track("bogaz")         # built on another thread while the opening picture moves
 	await _intro()
 	l.visible = true
-	_load_label = l
 	l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	l.offset_bottom = -40
-	_load_track("bogaz")
+	while _building:
+		await get_tree().process_frame
 	l.visible = false
 	_logo.visible = false
 	for c in _intro_bits:
@@ -136,27 +148,73 @@ const TIPS := [
 func _load_track(id: String) -> void:
 	if track != null and track.id == id and is_instance_valid(world):
 		return
+	_drop_world()
+	_take(_make_track(id))
+
+## The same without freezing the picture: everything heavy happens on a worker thread.
+func _open_track(id: String) -> void:
+	if track != null and track.id == id and is_instance_valid(world):
+		return
+	_building = true
+	_drop_world()
+	var box := []
+	var job := WorkerThreadPool.add_task(func() -> void: box.append(_make_track(id)), true, "track")
+	while not WorkerThreadPool.is_task_completed(job):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(job)
+	_take(box[0])
+	await get_tree().process_frame
+	_building = false
+
+func _drop_world() -> void:
 	if is_instance_valid(world):
 		remove_child(world)
 		world.free()
+
+func _take(made: Array) -> void:
+	track = made[0]
+	world = made[1]
+	add_child(world)
+
+## [TrackData, world node outside the tree]. Runs on any thread.
+func _make_track(id: String) -> Array:
 	var def := TrackDefs.get_def(id)
-	track = TrackData.create(def)
+	var t := TrackData.create(def)
 	if def.get("city", false):
 		if _city_map == null:
-			_city_map = CityMap.new()
-			_city_map.build()
+			var m := CityMap.new()
+			m.build()
+			_city_map = m
 		var cw := CityWorld.new()
 		cw.process_mode = Node.PROCESS_MODE_PAUSABLE
-		world = cw
-		add_child(cw)
 		cw.build(_city_map, str(def.get("tod", "aksam")))
-		cw.setup_route(track, def)
-		return
-	var tw := TrackWorld.new()
+		cw.setup_route(t, def)
+		return [t, cw]
+	var tw: TrackWorld = RealWorld.new() if def.get("real", false) else TrackWorld.new()
 	tw.process_mode = Node.PROCESS_MODE_PAUSABLE
-	world = tw
-	add_child(tw)
-	tw.build(track)
+	tw.build(t)
+	return [t, tw]
+
+## Keeps the loading screen up until the picture runs evenly: the first frames prepare materials and effects.
+func _settle(cars: Array) -> void:
+	for c in cars:
+		c.warm_up(true)
+	var good := 0
+	var t0 := Time.get_ticks_msec()
+	var last := t0
+	while good < 6 and Time.get_ticks_msec() - t0 < 2500:
+		await get_tree().process_frame
+		var now := Time.get_ticks_msec()
+		good = good + 1 if now - last < 40 else 0
+		last = now
+		if now - t0 > 250:
+			for c in cars:
+				if is_instance_valid(c):
+					c.warm_up(false)
+			cars = []
+	for c in cars:
+		if is_instance_valid(c):
+			c.warm_up(false)
 
 ## Loading screen with the name of the track and a tip, then the build itself.
 func _travel(id: String) -> void:
@@ -166,9 +224,7 @@ func _travel(id: String) -> void:
 	_load_label.visible = true
 	await get_tree().process_frame
 	await get_tree().process_frame
-	await get_tree().process_frame
-	_load_track(id)
-	_load_label.visible = false
+	await _open_track(id)
 
 func _fade_out() -> void:
 	var t := create_tween()
@@ -291,6 +347,14 @@ func start_race(o: Dictionary = {}) -> void:
 	race.setup(track, world, Game.paint_color(), Game.settings.player, o)
 	race.pause_requested.connect(pause)
 	race.finished.connect(_on_finished)
+	race.set_process(false)
+	race.set_physics_process(false)
+	await _settle(race.visuals.slice(0, 2))
+	_load_label.visible = false
+	if not is_instance_valid(race):
+		return
+	race.set_process(true)
+	race.set_physics_process(true)
 	Quality.adaptive = OS.has_feature("mobile")
 	Sfx.music(_race_music(o))
 	_busy = false
@@ -363,6 +427,7 @@ func _start_net_race(msg: Dictionary) -> void:
 	_clear()
 	var o := NetConfig.clean_opts(msg.opts)
 	await _travel(o.track)
+	_load_label.visible = false
 	world.set_conditions(o.weather, o.tod)
 	net.in_race = true
 	race = Race.new()
@@ -561,4 +626,4 @@ func _notification(what: int) -> void:
 		pause.call_deferred()       # the flight over the grid: the HUD, which normally pauses, is still hidden
 
 func _ask_quit() -> void:
-	ConfirmBox.ask(self, "OYUNDAN ÇIKILSIN MI?", "İlerlemen kayıtlı, kaldığın yerden devam edersin.", func() -> void: get_tree().quit())
+	ConfirmBox.ask(self, "OYUNDAN ÇIKILSIN MI?", "İlerlemen kayıtlı, kaldığın yerden devam edersin.", AppExit.leave)

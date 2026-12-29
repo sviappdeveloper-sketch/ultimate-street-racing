@@ -43,6 +43,11 @@ var stunts: Stunts                # race on a city route: nitro canisters
 var _extras: Extras               # roadblocks, spike strips, speed cameras
 var _start_mat: ShaderMaterial
 
+func _enter_tree() -> void:
+	if not Quality.changed.is_connected(_apply_quality):
+		Quality.changed.connect(_apply_quality)
+	_apply_quality()
+
 func build(m: CityMap, tod_: String = "gece", weather_: String = "acik") -> void:
 	var t0 := Time.get_ticks_msec()
 	map = m
@@ -76,11 +81,7 @@ func build(m: CityMap, tod_: String = "gece", weather_: String = "acik") -> void
 	add_child(_sky_fx)
 	_sky_fx.setup(self)
 	_apply_sky()
-	var q := get_node_or_null("/root/Quality")
-	if q:
-		if not q.changed.is_connected(_apply_quality):
-			q.changed.connect(_apply_quality)
-		_apply_quality()
+	_apply_quality()
 	build_ms = Time.get_ticks_msec() - t0
 	stats["roads_ms"] = t2 - t1
 	stats["buildings_ms"] = t3 - t2
@@ -98,7 +99,7 @@ func _apply_sky() -> void:
 	env.fog_density = maxf(env.fog_density, 0.0011)
 
 func _apply_quality() -> void:
-	var q := get_node_or_null("/root/Quality")
+	var q := Quality
 	if q == null or env == null:
 		return
 	q.configure_environment(env)

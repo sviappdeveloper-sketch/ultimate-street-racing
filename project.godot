@@ -47,3 +47,18 @@ lights_and_shadows/directional_shadow/size.mobile=2048
 [threading]
 
 worker_pool/max_threads=8
+
+[shader_globals]
+
+car_env_mix={
+"type": "float",
+"value": 0.0
+}
+car_env_tex={
+"type": "sampler2D",
+"value": ""
+}
+car_env_shift={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}

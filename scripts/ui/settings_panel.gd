@@ -75,11 +75,17 @@ func _ready() -> void:
 		adm.add_theme_font_size_override("font_size", 30)
 		sheet.add_child(adm)
 		UiTheme.place(adm, Vector2.ZERO, Vector2(704, 606), Vector2(330, 72))
-	var ver := UiTheme.label("Sürüm %s" % Game.VERSION if OS.has_feature("magaza") else "Deneme sürümü 16", 26, UiTheme.MUTED, false, true)
+	var ver := UiTheme.label("Sürüm %s" % Game.VERSION if OS.has_feature("magaza") else "Deneme sürümü 17", 26, UiTheme.MUTED, false, true)
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	ver.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	sheet.add_child(ver)
 	UiTheme.place(ver, Vector2.ZERO, Vector2(1050, 610), Vector2(310, 64))
+
+	# the licence of the detailed car asks for this line inside the game
+	var by := UiTheme.label("Falkora GT modeli: \"Car Concept\" © 2024 Darmstadt Graphics Group GmbH, Eric Chadwick, CC BY 4.0 (değiştirildi)", 17, UiTheme.MUTED, false, true)
+	by.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	sheet.add_child(by)
+	UiTheme.place(by, Vector2.ZERO, Vector2(424, 676), Vector2(936, 24))
 
 	show_tab(tab)
 	sheet.pivot_offset = Vector2(700, 348)
