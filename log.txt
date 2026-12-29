@@ -1,0 +1,1258 @@
+3:    compileSdk         : 35,
+9:    targetSdk          : 35,
+10:    buildTools         : '35.0.0',
+16:    ndkVersion         : '28.1.13356709',
+65:    String targetSdkVersion = project.hasProperty("export_version_target_sdk") ? project.property("export_version_target_sdk") : ""
+66:    if (targetSdkVersion == null || targetSdkVersion.isEmpty()) {
+67:        targetSdkVersion = "$versions.targetSdk"
+70:        return Integer.parseInt(targetSdkVersion)
+72:        return versions.targetSdk
+yes: standard output: Broken pipe
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+
+[   0% ] [90m[1mfirst_scan_filesystem[22m | Started Project initialization (5 steps)[39m[0m
+[   0% ] [90m[1mfirst_scan_filesystem[22m | Scanning file structure...[39m[0m
+[  16% ] [90m[1mfirst_scan_filesystem[22m | Loading global class names...[39m[0m
+[  33% ] [90m[1mfirst_scan_filesystem[22m | Verifying GDExtensions...[39m[0m
+[  50% ] [90m[1mfirst_scan_filesystem[22m | Creating autoload scripts...[39m[0m
+[  66% ] [90m[1mfirst_scan_filesystem[22m | Initializing plugins...[39m[0m
+[  83% ] [90m[1mfirst_scan_filesystem[22m | Starting file scan...[39m[0m
+[92m[ DONE ][39m [1mfirst_scan_filesystem[22m
+[0m
+[   0% ] [90m[1mupdate_scripts_classes[22m | Started Registering global classes... (172 steps)[39m[0m
+[   0% ] [90m[1mupdate_scripts_classes[22m | CarAudio[39m[0m
+[   0% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[   1% ] [90m[1mupdate_scripts_classes[22m | CarHd[39m[0m
+[   1% ] [90m[1mupdate_scripts_classes[22m | CarInput[39m[0m
+[   2% ] [90m[1mupdate_scripts_classes[22m | CarSim[39m[0m
+[   2% ] [90m[1mupdate_scripts_classes[22m | CarVisual[39m[0m
+[   3% ] [90m[1mupdate_scripts_classes[22m | HelmetPortrait[39m[0m
+[   4% ] [90m[1mupdate_scripts_classes[22m | MeshBaker[39m[0m
+[   4% ] [90m[1mupdate_scripts_classes[22m | TrafficVisual[39m[0m
+[   5% ] [90m[1mupdate_scripts_classes[22m | CityCar[39m[0m
+[   5% ] [90m[1mupdate_scripts_classes[22m | CityHeli[39m[0m
+[   6% ] [90m[1mupdate_scripts_classes[22m | CityMap[39m[0m
+[   6% ] [90m[1mupdate_scripts_classes[22m | CityMinimap[39m[0m
+[   7% ] [90m[1mupdate_scripts_classes[22m | CityMission[39m[0m
+[   8% ] [90m[1mupdate_scripts_classes[22m | CityRepair[39m[0m
+[   8% ] [90m[1mupdate_scripts_classes[22m | CityRide[39m[0m
+[   9% ] [90m[1mupdate_scripts_classes[22m | CityTraffic[39m[0m
+[   9% ] [90m[1mupdate_scripts_classes[22m | CityWorld[39m[0m
+[  10% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  10% ] [90m[1mupdate_scripts_classes[22m | AppExit[39m[0m
+[  11% ] [90m[1mupdate_scripts_classes[22m | Balance[39m[0m
+[  12% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  12% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  13% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  13% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  14% ] [90m[1mupdate_scripts_classes[22m | StoryData[39m[0m
+[  15% ] [90m[1mupdate_scripts_classes[22m | TrackCity[39m[0m
+[  15% ] [90m[1mupdate_scripts_classes[22m | TrackData[39m[0m
+[  16% ] [90m[1mupdate_scripts_classes[22m | TrackDefs[39m[0m
+[  16% ] [90m[1mupdate_scripts_classes[22m | TrackIstanbul[39m[0m
+[  17% ] [90m[1mupdate_scripts_classes[22m | TrackLayouts[39m[0m
+[  17% ] [90m[1mupdate_scripts_classes[22m | TrackReal[39m[0m
+[  18% ] [90m[1mupdate_scripts_classes[22m | FirebaseDb[39m[0m
+[  19% ] [90m[1mupdate_scripts_classes[22m | GameServer[39m[0m
+[  19% ] [90m[1mupdate_scripts_classes[22m | NetClient[39m[0m
+[  20% ] [90m[1mupdate_scripts_classes[22m | NetConfig[39m[0m
+[  20% ] [90m[1mupdate_scripts_classes[22m | NetLink[39m[0m
+[  21% ] [90m[1mupdate_scripts_classes[22m | NetPredictor[39m[0m
+[  21% ] [90m[1mupdate_scripts_classes[22m | RelayHost[39m[0m
+[  22% ] [90m[1mupdate_scripts_classes[22m | RelayLink[39m[0m
+[  23% ] [90m[1mupdate_scripts_classes[22m | Room[39m[0m
+[  23% ] [90m[1mupdate_scripts_classes[22m | AiDriver[39m[0m
+[  24% ] [90m[1mupdate_scripts_classes[22m | ChaseCamera[39m[0m
+[  24% ] [90m[1mupdate_scripts_classes[22m | Explosion[39m[0m
+[  25% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  26% ] [90m[1mupdate_scripts_classes[22m | Race[39m[0m
+[  26% ] [90m[1mupdate_scripts_classes[22m | RaceCore[39m[0m
+[  27% ] [90m[1mupdate_scripts_classes[22m | RealWorld[39m[0m
+[  27% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  28% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  28% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  29% ] [90m[1mupdate_scripts_classes[22m | GuideRail[39m[0m
+[  30% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  30% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  31% ] [90m[1mupdate_scripts_classes[22m | PropsNature[39m[0m
+[  31% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  32% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  32% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  33% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  34% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  34% ] [90m[1mupdate_scripts_classes[22m | PropsUrban[39m[0m
+[  35% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  35% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  36% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  36% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  37% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  38% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  38% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  39% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  39% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  40% ] [90m[1mupdate_scripts_classes[22m | Themes[39m[0m
+[  41% ] [90m[1mupdate_scripts_classes[22m | TrackWorld[39m[0m
+[  41% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  42% ] [90m[1mupdate_scripts_classes[22m | ChaseScreen[39m[0m
+[  42% ] [90m[1mupdate_scripts_classes[22m | ConfirmBox[39m[0m
+[  43% ] [90m[1mupdate_scripts_classes[22m | DialogueBox[39m[0m
+[  43% ] [90m[1mupdate_scripts_classes[22m | GarageScreen[39m[0m
+[  44% ] [90m[1mupdate_scripts_classes[22m | MainMenu[39m[0m
+[  45% ] [90m[1mupdate_scripts_classes[22m | MapPicker[39m[0m
+[  45% ] [90m[1mupdate_scripts_classes[22m | MissionBoard[39m[0m
+[  46% ] [90m[1mupdate_scripts_classes[22m | MultiplayerScreen[39m[0m
+[  46% ] [90m[1mupdate_scripts_classes[22m | PauseMenu[39m[0m
+[  47% ] [90m[1mupdate_scripts_classes[22m | UiPortrait[39m[0m
+[  47% ] [90m[1mupdate_scripts_classes[22m | RaceHud[39m[0m
+[  48% ] [90m[1mupdate_scripts_classes[22m | RaceSetup[39m[0m
+[  49% ] [90m[1mupdate_scripts_classes[22m | ResultsScreen[39m[0m
+[  49% ] [90m[1mupdate_scripts_classes[22m | SettingsPanel[39m[0m
+[  50% ] [90m[1mupdate_scripts_classes[22m | StoryScreen[39m[0m
+[  50% ] [90m[1mupdate_scripts_classes[22m | Studio[39m[0m
+[  51% ] [90m[1mupdate_scripts_classes[22m | TouchControls[39m[0m
+[  52% ] [90m[1mupdate_scripts_classes[22m | UiCareer[39m[0m
+[  52% ] [90m[1mupdate_scripts_classes[22m | UiScreen[39m[0m
+[  53% ] [90m[1mupdate_scripts_classes[22m | UiTheme[39m[0m
+[  53% ] [90m[1mupdate_scripts_classes[22m | UiWidgets[39m[0m
+[  54% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  54% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  55% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  56% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  56% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  57% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  57% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  58% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  58% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  59% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  60% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  60% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  61% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  61% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  62% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  63% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  63% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  64% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  64% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  65% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  65% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  66% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  67% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  67% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  68% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  68% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  69% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  69% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  70% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  71% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  71% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  72% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  72% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  73% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  73% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  74% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  75% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  75% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  76% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  76% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  77% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  78% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  78% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  79% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  79% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  80% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  80% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  81% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  82% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  82% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  83% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  83% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  84% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  84% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  85% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  86% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  86% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  87% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  87% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  88% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  89% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  89% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  90% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  90% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  91% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  91% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  92% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  93% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  93% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  94% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  94% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  95% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  95% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  96% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  97% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  97% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  98% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  98% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[92m[ DONE ][39m [1mupdate_scripts_classes[22m
+[0m
+[   0% ] [90m[1m_update_scan_actions[22m | Started Scanning actions... (270 steps)[39m[0m
+[   0% ] [90m[1m_update_scan_actions[22m | backfire_1.ogg[39m[0m
+[   0% ] [90m[1m_update_scan_actions[22m | backfire_2.ogg[39m[0m
+[   0% ] [90m[1m_update_scan_actions[22m | backfire_3.ogg[39m[0m
+[   1% ] [90m[1m_update_scan_actions[22m | backfire_4.ogg[39m[0m
+[   1% ] [90m[1m_update_scan_actions[22m | blowoff_1.ogg[39m[0m
+[   1% ] [90m[1m_update_scan_actions[22m | blowoff_2.ogg[39m[0m
+[   2% ] [90m[1m_update_scan_actions[22m | bottle.ogg[39m[0m
+[   2% ] [90m[1m_update_scan_actions[22m | cash.ogg[39m[0m
+[   2% ] [90m[1m_update_scan_actions[22m | chat.ogg[39m[0m
+[   3% ] [90m[1m_update_scan_actions[22m | city.ogg[39m[0m
+[   3% ] [90m[1m_update_scan_actions[22m | click.ogg[39m[0m
+[   4% ] [90m[1m_update_scan_actions[22m | count.ogg[39m[0m
+[   4% ] [90m[1m_update_scan_actions[22m | crackle_1.ogg[39m[0m
+[   4% ] [90m[1m_update_scan_actions[22m | crackle_2.ogg[39m[0m
+[   5% ] [90m[1m_update_scan_actions[22m | eliminated.ogg[39m[0m
+[   5% ] [90m[1m_update_scan_actions[22m | emp.ogg[39m[0m
+[   5% ] [90m[1m_update_scan_actions[22m | eng_f1v6_0_off.ogg[39m[0m
+[   6% ] [90m[1m_update_scan_actions[22m | eng_f1v6_0_on.ogg[39m[0m
+[   6% ] [90m[1m_update_scan_actions[22m | eng_f1v6_1_off.ogg[39m[0m
+[   7% ] [90m[1m_update_scan_actions[22m | eng_f1v6_1_on.ogg[39m[0m
+[   7% ] [90m[1m_update_scan_actions[22m | eng_f1v6_2_off.ogg[39m[0m
+[   7% ] [90m[1m_update_scan_actions[22m | eng_f1v6_2_on.ogg[39m[0m
+[   8% ] [90m[1m_update_scan_actions[22m | eng_f1v6_3_off.ogg[39m[0m
+[   8% ] [90m[1m_update_scan_actions[22m | eng_f1v6_3_on.ogg[39m[0m
+[   8% ] [90m[1m_update_scan_actions[22m | eng_f1v6_4_off.ogg[39m[0m
+[   9% ] [90m[1m_update_scan_actions[22m | eng_f1v6_4_on.ogg[39m[0m
+[   9% ] [90m[1m_update_scan_actions[22m | eng_f1v8_0_off.ogg[39m[0m
+[   9% ] [90m[1m_update_scan_actions[22m | eng_f1v8_0_on.ogg[39m[0m
+[  10% ] [90m[1m_update_scan_actions[22m | eng_f1v8_1_off.ogg[39m[0m
+[  10% ] [90m[1m_update_scan_actions[22m | eng_f1v8_1_on.ogg[39m[0m
+[  11% ] [90m[1m_update_scan_actions[22m | eng_f1v8_2_off.ogg[39m[0m
+[  11% ] [90m[1m_update_scan_actions[22m | eng_f1v8_2_on.ogg[39m[0m
+[  11% ] [90m[1m_update_scan_actions[22m | eng_f1v8_3_off.ogg[39m[0m
+[  12% ] [90m[1m_update_scan_actions[22m | eng_f1v8_3_on.ogg[39m[0m
+[  12% ] [90m[1m_update_scan_actions[22m | eng_f1v8_4_off.ogg[39m[0m
+[  12% ] [90m[1m_update_scan_actions[22m | eng_f1v8_4_on.ogg[39m[0m
+[  13% ] [90m[1m_update_scan_actions[22m | eng_f4_0_off.ogg[39m[0m
+[  13% ] [90m[1m_update_scan_actions[22m | eng_f4_0_on.ogg[39m[0m
+[  14% ] [90m[1m_update_scan_actions[22m | eng_f4_1_off.ogg[39m[0m
+[  14% ] [90m[1m_update_scan_actions[22m | eng_f4_1_on.ogg[39m[0m
+[  14% ] [90m[1m_update_scan_actions[22m | eng_f4_2_off.ogg[39m[0m
+[  15% ] [90m[1m_update_scan_actions[22m | eng_f4_2_on.ogg[39m[0m
+[  15% ] [90m[1m_update_scan_actions[22m | eng_f4_3_off.ogg[39m[0m
+[  15% ] [90m[1m_update_scan_actions[22m | eng_f4_3_on.ogg[39m[0m
+[  16% ] [90m[1m_update_scan_actions[22m | eng_f4_4_off.ogg[39m[0m
+[  16% ] [90m[1m_update_scan_actions[22m | eng_f4_4_on.ogg[39m[0m
+[  16% ] [90m[1m_update_scan_actions[22m | eng_f4_5_off.ogg[39m[0m
+[  17% ] [90m[1m_update_scan_actions[22m | eng_f4_5_on.ogg[39m[0m
+[  17% ] [90m[1m_update_scan_actions[22m | eng_f4_6_off.ogg[39m[0m
+[  18% ] [90m[1m_update_scan_actions[22m | eng_f4_6_on.ogg[39m[0m
+[  18% ] [90m[1m_update_scan_actions[22m | eng_f4_7_off.ogg[39m[0m
+[  18% ] [90m[1m_update_scan_actions[22m | eng_f4_7_on.ogg[39m[0m
+[  19% ] [90m[1m_update_scan_actions[22m | eng_i4_0_off.ogg[39m[0m
+[  19% ] [90m[1m_update_scan_actions[22m | eng_i4_0_on.ogg[39m[0m
+[  19% ] [90m[1m_update_scan_actions[22m | eng_i4_1_off.ogg[39m[0m
+[  20% ] [90m[1m_update_scan_actions[22m | eng_i4_1_on.ogg[39m[0m
+[  20% ] [90m[1m_update_scan_actions[22m | eng_i4_2_off.ogg[39m[0m
+[  21% ] [90m[1m_update_scan_actions[22m | eng_i4_2_on.ogg[39m[0m
+[  21% ] [90m[1m_update_scan_actions[22m | eng_i4_3_off.ogg[39m[0m
+[  21% ] [90m[1m_update_scan_actions[22m | eng_i4_3_on.ogg[39m[0m
+[  22% ] [90m[1m_update_scan_actions[22m | eng_i4_4_off.ogg[39m[0m
+[  22% ] [90m[1m_update_scan_actions[22m | eng_i4_4_on.ogg[39m[0m
+[  22% ] [90m[1m_update_scan_actions[22m | eng_i4_5_off.ogg[39m[0m
+[  23% ] [90m[1m_update_scan_actions[22m | eng_i4_5_on.ogg[39m[0m
+[  23% ] [90m[1m_update_scan_actions[22m | eng_i4_6_off.ogg[39m[0m
+[  23% ] [90m[1m_update_scan_actions[22m | eng_i4_6_on.ogg[39m[0m
+[  24% ] [90m[1m_update_scan_actions[22m | eng_i4_7_off.ogg[39m[0m
+[  24% ] [90m[1m_update_scan_actions[22m | eng_i4_7_on.ogg[39m[0m
+[  25% ] [90m[1m_update_scan_actions[22m | eng_i6t_0_off.ogg[39m[0m
+[  25% ] [90m[1m_update_scan_actions[22m | eng_i6t_0_on.ogg[39m[0m
+[  25% ] [90m[1m_update_scan_actions[22m | eng_i6t_1_off.ogg[39m[0m
+[  26% ] [90m[1m_update_scan_actions[22m | eng_i6t_1_on.ogg[39m[0m
+[  26% ] [90m[1m_update_scan_actions[22m | eng_i6t_2_off.ogg[39m[0m
+[  26% ] [90m[1m_update_scan_actions[22m | eng_i6t_2_on.ogg[39m[0m
+[  27% ] [90m[1m_update_scan_actions[22m | eng_i6t_3_off.ogg[39m[0m
+[  27% ] [90m[1m_update_scan_actions[22m | eng_i6t_3_on.ogg[39m[0m
+[  28% ] [90m[1m_update_scan_actions[22m | eng_i6t_4_off.ogg[39m[0m
+[  28% ] [90m[1m_update_scan_actions[22m | eng_i6t_4_on.ogg[39m[0m
+[  28% ] [90m[1m_update_scan_actions[22m | eng_i6t_5_off.ogg[39m[0m
+[  29% ] [90m[1m_update_scan_actions[22m | eng_i6t_5_on.ogg[39m[0m
+[  29% ] [90m[1m_update_scan_actions[22m | eng_i6t_6_off.ogg[39m[0m
+[  29% ] [90m[1m_update_scan_actions[22m | eng_i6t_6_on.ogg[39m[0m
+[  30% ] [90m[1m_update_scan_actions[22m | eng_i6t_7_off.ogg[39m[0m
+[  30% ] [90m[1m_update_scan_actions[22m | eng_i6t_7_on.ogg[39m[0m
+[  30% ] [90m[1m_update_scan_actions[22m | eng_v8f_0_off.ogg[39m[0m
+[  31% ] [90m[1m_update_scan_actions[22m | eng_v8f_0_on.ogg[39m[0m
+[  31% ] [90m[1m_update_scan_actions[22m | eng_v8f_1_off.ogg[39m[0m
+[  32% ] [90m[1m_update_scan_actions[22m | eng_v8f_1_on.ogg[39m[0m
+[  32% ] [90m[1m_update_scan_actions[22m | eng_v8f_2_off.ogg[39m[0m
+[  32% ] [90m[1m_update_scan_actions[22m | eng_v8f_2_on.ogg[39m[0m
+[  33% ] [90m[1m_update_scan_actions[22m | eng_v8f_3_off.ogg[39m[0m
+[  33% ] [90m[1m_update_scan_actions[22m | eng_v8f_3_on.ogg[39m[0m
+[  33% ] [90m[1m_update_scan_actions[22m | eng_v8f_4_off.ogg[39m[0m
+[  34% ] [90m[1m_update_scan_actions[22m | eng_v8f_4_on.ogg[39m[0m
+[  34% ] [90m[1m_update_scan_actions[22m | eng_v8f_5_off.ogg[39m[0m
+[  35% ] [90m[1m_update_scan_actions[22m | eng_v8f_5_on.ogg[39m[0m
+[  35% ] [90m[1m_update_scan_actions[22m | eng_v8f_6_off.ogg[39m[0m
+[  35% ] [90m[1m_update_scan_actions[22m | eng_v8f_6_on.ogg[39m[0m
+[  36% ] [90m[1m_update_scan_actions[22m | eng_v8f_7_off.ogg[39m[0m
+[  36% ] [90m[1m_update_scan_actions[22m | eng_v8f_7_on.ogg[39m[0m
+[  36% ] [90m[1m_update_scan_actions[22m | eng_v8m_0_off.ogg[39m[0m
+[  37% ] [90m[1m_update_scan_actions[22m | eng_v8m_0_on.ogg[39m[0m
+[  37% ] [90m[1m_update_scan_actions[22m | eng_v8m_1_off.ogg[39m[0m
+[  38% ] [90m[1m_update_scan_actions[22m | eng_v8m_1_on.ogg[39m[0m
+[  38% ] [90m[1m_update_scan_actions[22m | eng_v8m_2_off.ogg[39m[0m
+[  38% ] [90m[1m_update_scan_actions[22m | eng_v8m_2_on.ogg[39m[0m
+[  39% ] [90m[1m_update_scan_actions[22m | eng_v8m_3_off.ogg[39m[0m
+[  39% ] [90m[1m_update_scan_actions[22m | eng_v8m_3_on.ogg[39m[0m
+[  39% ] [90m[1m_update_scan_actions[22m | eng_v8m_4_off.ogg[39m[0m
+[  40% ] [90m[1m_update_scan_actions[22m | eng_v8m_4_on.ogg[39m[0m
+[  40% ] [90m[1m_update_scan_actions[22m | eng_v8m_5_off.ogg[39m[0m
+[  40% ] [90m[1m_update_scan_actions[22m | eng_v8m_5_on.ogg[39m[0m
+[  41% ] [90m[1m_update_scan_actions[22m | eng_v8m_6_off.ogg[39m[0m
+[  41% ] [90m[1m_update_scan_actions[22m | eng_v8m_6_on.ogg[39m[0m
+[  42% ] [90m[1m_update_scan_actions[22m | eng_v8m_7_off.ogg[39m[0m
+[  42% ] [90m[1m_update_scan_actions[22m | eng_v8m_7_on.ogg[39m[0m
+[  42% ] [90m[1m_update_scan_actions[22m | eng_v10_0_off.ogg[39m[0m
+[  43% ] [90m[1m_update_scan_actions[22m | eng_v10_0_on.ogg[39m[0m
+[  43% ] [90m[1m_update_scan_actions[22m | eng_v10_1_off.ogg[39m[0m
+[  43% ] [90m[1m_update_scan_actions[22m | eng_v10_1_on.ogg[39m[0m
+[  44% ] [90m[1m_update_scan_actions[22m | eng_v10_2_off.ogg[39m[0m
+[  44% ] [90m[1m_update_scan_actions[22m | eng_v10_2_on.ogg[39m[0m
+[  45% ] [90m[1m_update_scan_actions[22m | eng_v10_3_off.ogg[39m[0m
+[  45% ] [90m[1m_update_scan_actions[22m | eng_v10_3_on.ogg[39m[0m
+[  45% ] [90m[1m_update_scan_actions[22m | eng_v10_4_off.ogg[39m[0m
+[  46% ] [90m[1m_update_scan_actions[22m | eng_v10_4_on.ogg[39m[0m
+[  46% ] [90m[1m_update_scan_actions[22m | eng_v10_5_off.ogg[39m[0m
+[  46% ] [90m[1m_update_scan_actions[22m | eng_v10_5_on.ogg[39m[0m
+[  47% ] [90m[1m_update_scan_actions[22m | eng_v10_6_off.ogg[39m[0m
+[  47% ] [90m[1m_update_scan_actions[22m | eng_v10_6_on.ogg[39m[0m
+[  47% ] [90m[1m_update_scan_actions[22m | go.ogg[39m[0m
+[  48% ] [90m[1m_update_scan_actions[22m | heli_far.ogg[39m[0m
+[  48% ] [90m[1m_update_scan_actions[22m | hit_big_1.ogg[39m[0m
+[  49% ] [90m[1m_update_scan_actions[22m | hit_big_2.ogg[39m[0m
+[  49% ] [90m[1m_update_scan_actions[22m | hit_big_3.ogg[39m[0m
+[  49% ] [90m[1m_update_scan_actions[22m | hit_small_1.ogg[39m[0m
+[  50% ] [90m[1m_update_scan_actions[22m | hit_small_2.ogg[39m[0m
+[  50% ] [90m[1m_update_scan_actions[22m | hit_small_3.ogg[39m[0m
+[  50% ] [90m[1m_update_scan_actions[22m | horn.ogg[39m[0m
+[  51% ] [90m[1m_update_scan_actions[22m | join.ogg[39m[0m
+[  51% ] [90m[1m_update_scan_actions[22m | kerb.ogg[39m[0m
+[  52% ] [90m[1m_update_scan_actions[22m | knock.ogg[39m[0m
+[  52% ] [90m[1m_update_scan_actions[22m | land_1.ogg[39m[0m
+[  52% ] [90m[1m_update_scan_actions[22m | land_2.ogg[39m[0m
+[  53% ] [90m[1m_update_scan_actions[22m | lap.ogg[39m[0m
+[  53% ] [90m[1m_update_scan_actions[22m | lose.ogg[39m[0m
+[  53% ] [90m[1m_update_scan_actions[22m | music_chase.ogg[39m[0m
+[  54% ] [90m[1m_update_scan_actions[22m | music_free.ogg[39m[0m
+[  54% ] [90m[1m_update_scan_actions[22m | music_menu.ogg[39m[0m
+[  54% ] [90m[1m_update_scan_actions[22m | music_race2.ogg[39m[0m
+[  55% ] [90m[1m_update_scan_actions[22m | music_race3.ogg[39m[0m
+[  55% ] [90m[1m_update_scan_actions[22m | music_race4.ogg[39m[0m
+[  56% ] [90m[1m_update_scan_actions[22m | music_race.ogg[39m[0m
+[  56% ] [90m[1m_update_scan_actions[22m | music_story.ogg[39m[0m
+[  56% ] [90m[1m_update_scan_actions[22m | nitro.ogg[39m[0m
+[  57% ] [90m[1m_update_scan_actions[22m | nitro_miss.ogg[39m[0m
+[  57% ] [90m[1m_update_scan_actions[22m | nitro_perfect.ogg[39m[0m
+[  57% ] [90m[1m_update_scan_actions[22m | nitro_start.ogg[39m[0m
+[  58% ] [90m[1m_update_scan_actions[22m | nitro_storm.ogg[39m[0m
+[  58% ] [90m[1m_update_scan_actions[22m | radio_1.ogg[39m[0m
+[  59% ] [90m[1m_update_scan_actions[22m | radio_2.ogg[39m[0m
+[  59% ] [90m[1m_update_scan_actions[22m | rain.ogg[39m[0m
+[  59% ] [90m[1m_update_scan_actions[22m | road.ogg[39m[0m
+[  60% ] [90m[1m_update_scan_actions[22m | scrape_1.ogg[39m[0m
+[  60% ] [90m[1m_update_scan_actions[22m | scrape_2.ogg[39m[0m
+[  60% ] [90m[1m_update_scan_actions[22m | scrub.ogg[39m[0m
+[  61% ] [90m[1m_update_scan_actions[22m | sea.ogg[39m[0m
+[  61% ] [90m[1m_update_scan_actions[22m | shield.ogg[39m[0m
+[  61% ] [90m[1m_update_scan_actions[22m | shift.ogg[39m[0m
+[  62% ] [90m[1m_update_scan_actions[22m | siren_a.ogg[39m[0m
+[  62% ] [90m[1m_update_scan_actions[22m | siren_b.ogg[39m[0m
+[  63% ] [90m[1m_update_scan_actions[22m | skid.ogg[39m[0m
+[  63% ] [90m[1m_update_scan_actions[22m | skid_low.ogg[39m[0m
+[  63% ] [90m[1m_update_scan_actions[22m | spike.ogg[39m[0m
+[  64% ] [90m[1m_update_scan_actions[22m | star.ogg[39m[0m
+[  64% ] [90m[1m_update_scan_actions[22m | storm.ogg[39m[0m
+[  64% ] [90m[1m_update_scan_actions[22m | thunder_1.ogg[39m[0m
+[  65% ] [90m[1m_update_scan_actions[22m | thunder_2.ogg[39m[0m
+[  65% ] [90m[1m_update_scan_actions[22m | trick.ogg[39m[0m
+[  66% ] [90m[1m_update_scan_actions[22m | unlock.ogg[39m[0m
+[  66% ] [90m[1m_update_scan_actions[22m | wet.ogg[39m[0m
+[  66% ] [90m[1m_update_scan_actions[22m | win.ogg[39m[0m
+[  67% ] [90m[1m_update_scan_actions[22m | wind.ogg[39m[0m
+[  67% ] [90m[1m_update_scan_actions[22m | wind_storm.ogg[39m[0m
+[  67% ] [90m[1m_update_scan_actions[22m | wreck_1.ogg[39m[0m
+[  68% ] [90m[1m_update_scan_actions[22m | wreck_2.ogg[39m[0m
+[  68% ] [90m[1m_update_scan_actions[22m | wreck_3.ogg[39m[0m
+[  69% ] [90m[1m_update_scan_actions[22m | ao.webp[39m[0m
+[  69% ] [90m[1m_update_scan_actions[22m | disc.webp[39m[0m
+[  69% ] [90m[1m_update_scan_actions[22m | plate.png[39m[0m
+[  70% ] [90m[1m_update_scan_actions[22m | tyre_side.webp[39m[0m
+[  70% ] [90m[1m_update_scan_actions[22m | tyre_side_n.png[39m[0m
+[  70% ] [90m[1m_update_scan_actions[22m | tyre_tread_n.png[39m[0m
+[  71% ] [90m[1m_update_scan_actions[22m | atmaca.glb[39m[0m
+[  71% ] [90m[1m_update_scan_actions[22m | atmaca_lod1.glb[39m[0m
+[  71% ] [90m[1m_update_scan_actions[22m | bust.glb[39m[0m
+[  72% ] [90m[1m_update_scan_actions[22m | devriye.glb[39m[0m
+[  72% ] [90m[1m_update_scan_actions[22m | devriye_lod1.glb[39m[0m
+[  73% ] [90m[1m_update_scan_actions[22m | doruk.glb[39m[0m
+[  73% ] [90m[1m_update_scan_actions[22m | doruk_lod1.glb[39m[0m
+[  73% ] [90m[1m_update_scan_actions[22m | driver.glb[39m[0m
+[  74% ] [90m[1m_update_scan_actions[22m | driver_lod1.glb[39m[0m
+[  74% ] [90m[1m_update_scan_actions[22m | falkon.glb[39m[0m
+[  74% ] [90m[1m_update_scan_actions[22m | falkon_lod1.glb[39m[0m
+[  75% ] [90m[1m_update_scan_actions[22m | golge.glb[39m[0m
+[  75% ] [90m[1m_update_scan_actions[22m | golge_lod1.glb[39m[0m
+[  76% ] [90m[1m_update_scan_actions[22m | karayel.glb[39m[0m
+[  76% ] [90m[1m_update_scan_actions[22m | karayel_lod1.glb[39m[0m
+[  76% ] [90m[1m_update_scan_actions[22m | kivilcim.glb[39m[0m
+[  77% ] [90m[1m_update_scan_actions[22m | kivilcim_lod1.glb[39m[0m
+[  77% ] [90m[1m_update_scan_actions[22m | poyraz.glb[39m[0m
+[  77% ] [90m[1m_update_scan_actions[22m | poyraz_lod1.glb[39m[0m
+[  78% ] [90m[1m_update_scan_actions[22m | trafik_hatch.glb[39m[0m
+[  78% ] [90m[1m_update_scan_actions[22m | trafik_kamyon.glb[39m[0m
+[  78% ] [90m[1m_update_scan_actions[22m | trafik_otobus.glb[39m[0m
+[  79% ] [90m[1m_update_scan_actions[22m | trafik_sedan.glb[39m[0m
+[  79% ] [90m[1m_update_scan_actions[22m | trafik_taxi.glb[39m[0m
+[  80% ] [90m[1m_update_scan_actions[22m | trafik_van.glb[39m[0m
+[  80% ] [90m[1m_update_scan_actions[22m | wheels.glb[39m[0m
+[  80% ] [90m[1m_update_scan_actions[22m | wheels_lod1.glb[39m[0m
+[  81% ] [90m[1m_update_scan_actions[22m | yagiz.glb[39m[0m
+[  81% ] [90m[1m_update_scan_actions[22m | yagiz_lod1.glb[39m[0m
+[  81% ] [90m[1m_update_scan_actions[22m | yildirim.glb[39m[0m
+[  82% ] [90m[1m_update_scan_actions[22m | yildirim_lod1.glb[39m[0m
+[  82% ] [90m[1m_update_scan_actions[22m | zirve.glb[39m[0m
+[  83% ] [90m[1m_update_scan_actions[22m | zirve_lod1.glb[39m[0m
+[  83% ] [90m[1m_update_scan_actions[22m | usr_condensed_600.ttf[39m[0m
+[  83% ] [90m[1m_update_scan_actions[22m | usr_condensed_800.ttf[39m[0m
+[  84% ] [90m[1m_update_scan_actions[22m | bg_432.png[39m[0m
+[  84% ] [90m[1m_update_scan_actions[22m | fg_432.png[39m[0m
+[  84% ] [90m[1m_update_scan_actions[22m | icon.png[39m[0m
+[  85% ] [90m[1m_update_scan_actions[22m | icon_192.png[39m[0m
+[  85% ] [90m[1m_update_scan_actions[22m | bark.webp[39m[0m
+[  85% ] [90m[1m_update_scan_actions[22m | concrete_d.webp[39m[0m
+[  86% ] [90m[1m_update_scan_actions[22m | dry_d.webp[39m[0m
+[  86% ] [90m[1m_update_scan_actions[22m | env.webp[39m[0m
+[  87% ] [90m[1m_update_scan_actions[22m | facade.webp[39m[0m
+[  87% ] [90m[1m_update_scan_actions[22m | grass_d.webp[39m[0m
+[  87% ] [90m[1m_update_scan_actions[22m | leaf_cam.webp[39m[0m
+[  88% ] [90m[1m_update_scan_actions[22m | leaf_genis.webp[39m[0m
+[  88% ] [90m[1m_update_scan_actions[22m | leaf_koyu.webp[39m[0m
+[  88% ] [90m[1m_update_scan_actions[22m | road_d.webp[39m[0m
+[  89% ] [90m[1m_update_scan_actions[22m | road_m.webp[39m[0m
+[  89% ] [90m[1m_update_scan_actions[22m | road_n.webp[39m[0m
+[  90% ] [90m[1m_update_scan_actions[22m | roof_d.webp[39m[0m
+[  90% ] [90m[1m_update_scan_actions[22m | signs.webp[39m[0m
+[  90% ] [90m[1m_update_scan_actions[22m | sky.webp[39m[0m
+[  91% ] [90m[1m_update_scan_actions[22m | trees.glb[39m[0m
+[  91% ] [90m[1m_update_scan_actions[22m | tuft.webp[39m[0m
+[  91% ] [90m[1m_update_scan_actions[22m | asphalt_n.png[39m[0m
+[  92% ] [90m[1m_update_scan_actions[22m | facade.png[39m[0m
+[  92% ] [90m[1m_update_scan_actions[22m | interior.png[39m[0m
+[  92% ] [90m[1m_update_scan_actions[22m | leaves.png[39m[0m
+[  93% ] [90m[1m_update_scan_actions[22m | road_noise.png[39m[0m
+[  93% ] [90m[1m_update_scan_actions[22m | shops.png[39m[0m
+[  94% ] [90m[1m_update_scan_actions[22m | signs.png[39m[0m
+[  94% ] [90m[1m_update_scan_actions[22m | atmaca.png[39m[0m
+[  94% ] [90m[1m_update_scan_actions[22m | devriye.png[39m[0m
+[  95% ] [90m[1m_update_scan_actions[22m | doruk.png[39m[0m
+[  95% ] [90m[1m_update_scan_actions[22m | falkon.png[39m[0m
+[  95% ] [90m[1m_update_scan_actions[22m | golge.png[39m[0m
+[  96% ] [90m[1m_update_scan_actions[22m | karayel.png[39m[0m
+[  96% ] [90m[1m_update_scan_actions[22m | kivilcim.png[39m[0m
+[  97% ] [90m[1m_update_scan_actions[22m | poyraz.png[39m[0m
+[  97% ] [90m[1m_update_scan_actions[22m | yagiz.png[39m[0m
+[  97% ] [90m[1m_update_scan_actions[22m | yildirim.png[39m[0m
+[  98% ] [90m[1m_update_scan_actions[22m | zirve.png[39m[0m
+[  98% ] [90m[1m_update_scan_actions[22m | intro_art.png[39m[0m
+[  98% ] [90m[1m_update_scan_actions[22m | splash.png[39m[0m
+[  99% ] [90m[1m_update_scan_actions[22m | usr_logo.png[39m[0m
+[92m[ DONE ][39m [1m_update_scan_actions[22m
+[0m
+[   0% ] [90m[1mreimport[22m | Started (Re)Importing Assets (270 steps)[39m[0m
+[   0% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   0% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   0% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   1% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   1% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   1% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   2% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   2% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   2% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   3% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   3% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   4% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   4% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   4% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   5% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   5% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   5% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   6% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   6% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   7% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   7% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   7% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   8% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   8% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   8% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   9% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   9% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   9% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  10% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  10% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  11% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  11% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  11% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  12% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  12% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  12% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  13% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  13% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  14% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  14% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  14% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  15% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  15% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  15% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  16% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  16% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  16% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  17% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  17% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  18% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  18% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  18% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  19% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  19% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  19% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  20% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  20% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  21% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  21% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  21% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  22% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  22% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  22% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  23% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  23% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  23% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  24% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  24% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  25% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  25% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  25% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  26% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  26% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  26% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  27% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  27% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  28% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  28% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  28% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  29% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  29% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  29% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  30% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  30% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  30% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  31% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  31% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  32% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  32% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  32% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  33% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  33% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  33% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  34% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  34% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  35% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  35% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  35% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  36% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  36% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  36% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  37% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  37% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  38% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  38% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  38% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  39% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  39% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  39% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  40% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  40% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  40% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  41% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  41% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  42% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  42% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  42% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  43% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  43% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  43% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  44% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  44% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  45% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  45% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  45% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  46% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  46% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  46% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  47% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  47% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  47% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  48% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  48% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  49% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  49% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  49% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  50% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  50% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  50% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  51% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  51% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  52% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  52% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  52% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  53% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  53% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  53% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  54% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  54% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  54% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  55% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  55% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  56% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  56% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  56% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  57% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  57% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  57% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  58% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  58% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  59% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  59% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  59% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  60% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  60% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  60% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  61% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  61% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  61% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  62% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  62% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  63% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  63% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  63% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  64% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  64% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  64% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  65% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  65% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  66% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  66% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  66% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  67% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  67% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  67% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  68% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  68% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  69% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  69% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  69% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  70% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  70% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  70% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  71% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  71% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  71% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  72% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  72% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  73% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  73% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  73% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  74% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  74% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  74% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  75% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  75% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  76% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  76% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  76% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  77% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  77% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  77% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  78% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  78% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  78% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  79% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  79% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  80% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  80% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  80% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  81% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  81% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  81% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  82% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  82% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  83% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  83% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  83% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  84% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  84% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  84% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  85% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  85% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  85% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  86% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  86% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  87% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  87% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  87% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  88% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  88% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  88% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  89% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  89% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  90% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  90% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  90% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  91% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  91% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  91% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  92% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  92% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  92% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  93% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  93% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  94% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  94% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  94% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  95% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  95% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  95% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  96% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  96% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  97% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  97% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  97% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  98% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  98% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  98% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  99% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   0% ] [90m[1mreimport[22m | Executing pre-reimport operations...[39m[0m
+[   0% ] [90m[1mpreload_reimporting_scene[22m | Started Preparing scenes for reload (1 steps)[39m[0m
+[   0% ] [90m[1mpreload_reimporting_scene[22m | Analyzing scene [empty][39m[0m
+[  50% ] [90m[1mpreload_reimporting_scene[22m | Preparation done.[39m[0m
+[92m[ DONE ][39m [1mpreload_reimporting_scene[22m
+[0m
+[   0% ] [90m[1mreimport[22m | usr_condensed_800.ttf[39m[0m
+[   0% ] [90m[1mreimport[22m | usr_condensed_600.ttf[39m[0m
+[   0% ] [90m[1mreimport[22m | usr_condensed_800.ttf[39m[0m
+[   1% ] [90m[1mreimport[22m | usr_condensed_600.ttf[39m[0m
+[   1% ] [90m[1mreimport[22m | eng_v10_1_off.ogg[39m[0m
+[   1% ] [90m[1mreimport[22m | eng_v10_1_on.ogg[39m[0m
+[   2% ] [90m[1mreimport[22m | eng_v10_2_off.ogg[39m[0m
+[   2% ] [90m[1mreimport[22m | eng_v10_2_on.ogg[39m[0m
+[   2% ] [90m[1mreimport[22m | eng_v10_3_off.ogg[39m[0m
+[   3% ] [90m[1mreimport[22m | eng_v10_3_on.ogg[39m[0m
+[   3% ] [90m[1mreimport[22m | eng_v10_4_off.ogg[39m[0m
+[   4% ] [90m[1mreimport[22m | eng_v10_4_on.ogg[39m[0m
+[   4% ] [90m[1mreimport[22m | eng_v10_5_off.ogg[39m[0m
+[   4% ] [90m[1mreimport[22m | eng_v10_5_on.ogg[39m[0m
+[   5% ] [90m[1mreimport[22m | eng_v10_6_off.ogg[39m[0m
+[   5% ] [90m[1mreimport[22m | eng_v10_6_on.ogg[39m[0m
+[   5% ] [90m[1mreimport[22m | go.ogg[39m[0m
+[   6% ] [90m[1mreimport[22m | heli_far.ogg[39m[0m
+[   6% ] [90m[1mreimport[22m | hit_big_1.ogg[39m[0m
+[   7% ] [90m[1mreimport[22m | hit_big_2.ogg[39m[0m
+[   7% ] [90m[1mreimport[22m | hit_big_3.ogg[39m[0m
+[   7% ] [90m[1mreimport[22m | hit_small_1.ogg[39m[0m
+[   8% ] [90m[1mreimport[22m | hit_small_2.ogg[39m[0m
+[   8% ] [90m[1mreimport[22m | hit_small_3.ogg[39m[0m
+[   8% ] [90m[1mreimport[22m | horn.ogg[39m[0m
+[   9% ] [90m[1mreimport[22m | join.ogg[39m[0m
+[   9% ] [90m[1mreimport[22m | kerb.ogg[39m[0m
+[   9% ] [90m[1mreimport[22m | eng_v8f_5_on.ogg[39m[0m
+[  10% ] [90m[1mreimport[22m | eng_v8f_6_off.ogg[39m[0m
+[  10% ] [90m[1mreimport[22m | eng_v8f_6_on.ogg[39m[0m
+[  11% ] [90m[1mreimport[22m | eng_v8f_7_off.ogg[39m[0m
+[  11% ] [90m[1mreimport[22m | eng_v8f_7_on.ogg[39m[0m
+[  11% ] [90m[1mreimport[22m | eng_v8m_0_off.ogg[39m[0m
+[  12% ] [90m[1mreimport[22m | eng_v8m_0_on.ogg[39m[0m
+[  12% ] [90m[1mreimport[22m | eng_v8m_1_off.ogg[39m[0m
+[  12% ] [90m[1mreimport[22m | eng_v8m_1_on.ogg[39m[0m
+[  13% ] [90m[1mreimport[22m | eng_v8m_2_off.ogg[39m[0m
+[  13% ] [90m[1mreimport[22m | eng_v8m_2_on.ogg[39m[0m
+[  14% ] [90m[1mreimport[22m | eng_v8m_3_off.ogg[39m[0m
+[  14% ] [90m[1mreimport[22m | eng_v8m_3_on.ogg[39m[0m
+[  14% ] [90m[1mreimport[22m | eng_v8m_4_off.ogg[39m[0m
+[  15% ] [90m[1mreimport[22m | eng_v8m_4_on.ogg[39m[0m
+[  15% ] [90m[1mreimport[22m | eng_v8m_5_off.ogg[39m[0m
+[  15% ] [90m[1mreimport[22m | eng_v8m_5_on.ogg[39m[0m
+[  16% ] [90m[1mreimport[22m | eng_v8m_6_off.ogg[39m[0m
+[  16% ] [90m[1mreimport[22m | eng_v8m_6_on.ogg[39m[0m
+[  16% ] [90m[1mreimport[22m | eng_v8m_7_off.ogg[39m[0m
+[  17% ] [90m[1mreimport[22m | eng_v8m_7_on.ogg[39m[0m
+[  17% ] [90m[1mreimport[22m | eng_v10_0_off.ogg[39m[0m
+[  18% ] [90m[1mreimport[22m | eng_v10_0_on.ogg[39m[0m
+[  18% ] [90m[1mreimport[22m | scrape_2.ogg[39m[0m
+[  18% ] [90m[1mreimport[22m | scrub.ogg[39m[0m
+[  19% ] [90m[1mreimport[22m | sea.ogg[39m[0m
+[  19% ] [90m[1mreimport[22m | shield.ogg[39m[0m
+[  19% ] [90m[1mreimport[22m | shift.ogg[39m[0m
+[  20% ] [90m[1mreimport[22m | siren_a.ogg[39m[0m
+[  20% ] [90m[1mreimport[22m | siren_b.ogg[39m[0m
+[  21% ] [90m[1mreimport[22m | skid.ogg[39m[0m
+[  21% ] [90m[1mreimport[22m | skid_low.ogg[39m[0m
+[  21% ] [90m[1mreimport[22m | spike.ogg[39m[0m
+[  22% ] [90m[1mreimport[22m | star.ogg[39m[0m
+[  22% ] [90m[1mreimport[22m | storm.ogg[39m[0m
+[  22% ] [90m[1mreimport[22m | thunder_1.ogg[39m[0m
+[  23% ] [90m[1mreimport[22m | thunder_2.ogg[39m[0m
+[  23% ] [90m[1mreimport[22m | trick.ogg[39m[0m
+[  23% ] [90m[1mreimport[22m | unlock.ogg[39m[0m
+[  24% ] [90m[1mreimport[22m | wet.ogg[39m[0m
+[  24% ] [90m[1mreimport[22m | win.ogg[39m[0m
+[  25% ] [90m[1mreimport[22m | wind.ogg[39m[0m
+[  25% ] [90m[1mreimport[22m | wind_storm.ogg[39m[0m
+[  25% ] [90m[1mreimport[22m | wreck_1.ogg[39m[0m
+[  26% ] [90m[1mreimport[22m | wreck_2.ogg[39m[0m
+[  26% ] [90m[1mreimport[22m | wreck_3.ogg[39m[0m
+[  26% ] [90m[1mreimport[22m | knock.ogg[39m[0m
+[  27% ] [90m[1mreimport[22m | land_1.ogg[39m[0m
+[  27% ] [90m[1mreimport[22m | land_2.ogg[39m[0m
+[  28% ] [90m[1mreimport[22m | lap.ogg[39m[0m
+[  28% ] [90m[1mreimport[22m | lose.ogg[39m[0m
+[  28% ] [90m[1mreimport[22m | music_chase.ogg[39m[0m
+[  29% ] [90m[1mreimport[22m | music_free.ogg[39m[0m
+[  29% ] [90m[1mreimport[22m | music_menu.ogg[39m[0m
+[  29% ] [90m[1mreimport[22m | music_race2.ogg[39m[0m
+[  30% ] [90m[1mreimport[22m | music_race3.ogg[39m[0m
+[  30% ] [90m[1mreimport[22m | music_race4.ogg[39m[0m
+[  30% ] [90m[1mreimport[22m | music_race.ogg[39m[0m
+[  31% ] [90m[1mreimport[22m | music_story.ogg[39m[0m
+[  31% ] [90m[1mreimport[22m | nitro.ogg[39m[0m
+[  32% ] [90m[1mreimport[22m | nitro_miss.ogg[39m[0m
+[  32% ] [90m[1mreimport[22m | nitro_perfect.ogg[39m[0m
+[  32% ] [90m[1mreimport[22m | nitro_start.ogg[39m[0m
+[  33% ] [90m[1mreimport[22m | nitro_storm.ogg[39m[0m
+[  33% ] [90m[1mreimport[22m | radio_1.ogg[39m[0m
+[  33% ] [90m[1mreimport[22m | radio_2.ogg[39m[0m
+[  34% ] [90m[1mreimport[22m | rain.ogg[39m[0m
+[  34% ] [90m[1mreimport[22m | road.ogg[39m[0m
+[  35% ] [90m[1mreimport[22m | scrape_1.ogg[39m[0m
+[  35% ] [90m[1mreimport[22m | eng_f1v6_4_off.ogg[39m[0m
+[  35% ] [90m[1mreimport[22m | eng_f1v6_4_on.ogg[39m[0m
+[  36% ] [90m[1mreimport[22m | eng_f1v8_0_off.ogg[39m[0m
+[  36% ] [90m[1mreimport[22m | eng_f1v8_0_on.ogg[39m[0m
+[  36% ] [90m[1mreimport[22m | eng_f1v8_1_off.ogg[39m[0m
+[  37% ] [90m[1mreimport[22m | eng_f1v8_1_on.ogg[39m[0m
+[  37% ] [90m[1mreimport[22m | eng_f1v8_2_off.ogg[39m[0m
+[  38% ] [90m[1mreimport[22m | eng_f1v8_2_on.ogg[39m[0m
+[  38% ] [90m[1mreimport[22m | eng_f1v8_3_off.ogg[39m[0m
+[  38% ] [90m[1mreimport[22m | eng_f1v8_3_on.ogg[39m[0m
+[  39% ] [90m[1mreimport[22m | eng_f1v8_4_off.ogg[39m[0m
+[  39% ] [90m[1mreimport[22m | eng_f1v8_4_on.ogg[39m[0m
+[  39% ] [90m[1mreimport[22m | eng_f4_0_off.ogg[39m[0m
+[  40% ] [90m[1mreimport[22m | eng_f4_0_on.ogg[39m[0m
+[  40% ] [90m[1mreimport[22m | eng_f4_1_off.ogg[39m[0m
+[  40% ] [90m[1mreimport[22m | eng_f4_1_on.ogg[39m[0m
+[  41% ] [90m[1mreimport[22m | eng_f4_2_off.ogg[39m[0m
+[  41% ] [90m[1mreimport[22m | eng_f4_2_on.ogg[39m[0m
+[  42% ] [90m[1mreimport[22m | eng_f4_3_off.ogg[39m[0m
+[  42% ] [90m[1mreimport[22m | eng_f4_3_on.ogg[39m[0m
+[  42% ] [90m[1mreimport[22m | eng_f4_4_off.ogg[39m[0m
+[  43% ] [90m[1mreimport[22m | eng_f4_4_on.ogg[39m[0m
+[  43% ] [90m[1mreimport[22m | eng_f4_5_off.ogg[39m[0m
+[  43% ] [90m[1mreimport[22m | backfire_1.ogg[39m[0m
+[  44% ] [90m[1mreimport[22m | backfire_2.ogg[39m[0m
+[  44% ] [90m[1mreimport[22m | backfire_3.ogg[39m[0m
+[  45% ] [90m[1mreimport[22m | backfire_4.ogg[39m[0m
+[  45% ] [90m[1mreimport[22m | blowoff_1.ogg[39m[0m
+[  45% ] [90m[1mreimport[22m | blowoff_2.ogg[39m[0m
+[  46% ] [90m[1mreimport[22m | bottle.ogg[39m[0m
+[  46% ] [90m[1mreimport[22m | cash.ogg[39m[0m
+[  46% ] [90m[1mreimport[22m | chat.ogg[39m[0m
+[  47% ] [90m[1mreimport[22m | city.ogg[39m[0m
+[  47% ] [90m[1mreimport[22m | click.ogg[39m[0m
+[  47% ] [90m[1mreimport[22m | count.ogg[39m[0m
+[  48% ] [90m[1mreimport[22m | crackle_1.ogg[39m[0m
+[  48% ] [90m[1mreimport[22m | crackle_2.ogg[39m[0m
+[  49% ] [90m[1mreimport[22m | eliminated.ogg[39m[0m
+[  49% ] [90m[1mreimport[22m | emp.ogg[39m[0m
+[  49% ] [90m[1mreimport[22m | eng_f1v6_0_off.ogg[39m[0m
+[  50% ] [90m[1mreimport[22m | eng_f1v6_0_on.ogg[39m[0m
+[  50% ] [90m[1mreimport[22m | eng_f1v6_1_off.ogg[39m[0m
+[  50% ] [90m[1mreimport[22m | eng_f1v6_1_on.ogg[39m[0m
+[  51% ] [90m[1mreimport[22m | eng_f1v6_2_off.ogg[39m[0m
+[  51% ] [90m[1mreimport[22m | eng_f1v6_2_on.ogg[39m[0m
+[  52% ] [90m[1mreimport[22m | eng_f1v6_3_off.ogg[39m[0m
+[  52% ] [90m[1mreimport[22m | eng_f1v6_3_on.ogg[39m[0m
+[  52% ] [90m[1mreimport[22m | eng_i6t_1_on.ogg[39m[0m
+[  53% ] [90m[1mreimport[22m | eng_i6t_2_off.ogg[39m[0m
+[  53% ] [90m[1mreimport[22m | eng_i6t_2_on.ogg[39m[0m
+[  53% ] [90m[1mreimport[22m | eng_i6t_3_off.ogg[39m[0m
+[  54% ] [90m[1mreimport[22m | eng_i6t_3_on.ogg[39m[0m
+[  54% ] [90m[1mreimport[22m | eng_i6t_4_off.ogg[39m[0m
+[  54% ] [90m[1mreimport[22m | eng_i6t_4_on.ogg[39m[0m
+[  55% ] [90m[1mreimport[22m | eng_i6t_5_off.ogg[39m[0m
+[  55% ] [90m[1mreimport[22m | eng_i6t_5_on.ogg[39m[0m
+[  56% ] [90m[1mreimport[22m | eng_i6t_6_off.ogg[39m[0m
+[  56% ] [90m[1mreimport[22m | eng_i6t_6_on.ogg[39m[0m
+[  56% ] [90m[1mreimport[22m | eng_i6t_7_off.ogg[39m[0m
+[  57% ] [90m[1mreimport[22m | eng_i6t_7_on.ogg[39m[0m
+[  57% ] [90m[1mreimport[22m | eng_v8f_0_off.ogg[39m[0m
+[  57% ] [90m[1mreimport[22m | eng_v8f_0_on.ogg[39m[0m
+[  58% ] [90m[1mreimport[22m | eng_v8f_1_off.ogg[39m[0m
+[  58% ] [90m[1mreimport[22m | eng_v8f_1_on.ogg[39m[0m
+[  59% ] [90m[1mreimport[22m | eng_v8f_2_off.ogg[39m[0m
+[  59% ] [90m[1mreimport[22m | eng_v8f_2_on.ogg[39m[0m
+[  59% ] [90m[1mreimport[22m | eng_v8f_3_off.ogg[39m[0m
+[  60% ] [90m[1mreimport[22m | eng_v8f_3_on.ogg[39m[0m
+[  60% ] [90m[1mreimport[22m | eng_v8f_4_off.ogg[39m[0m
+[  60% ] [90m[1mreimport[22m | eng_v8f_4_on.ogg[39m[0m
+[  61% ] [90m[1mreimport[22m | eng_v8f_5_off.ogg[39m[0m
+[  61% ] [90m[1mreimport[22m | eng_f4_6_off.ogg[39m[0m
+[  61% ] [90m[1mreimport[22m | eng_f4_5_on.ogg[39m[0m
+[  62% ] [90m[1mreimport[22m | eng_f4_6_on.ogg[39m[0m
+[  62% ] [90m[1mreimport[22m | eng_f4_7_off.ogg[39m[0m
+[  63% ] [90m[1mreimport[22m | eng_f4_7_on.ogg[39m[0m
+[  63% ] [90m[1mreimport[22m | eng_i4_0_off.ogg[39m[0m
+[  63% ] [90m[1mreimport[22m | eng_i4_0_on.ogg[39m[0m
+[  64% ] [90m[1mreimport[22m | eng_i4_1_off.ogg[39m[0m
+[  64% ] [90m[1mreimport[22m | eng_i4_1_on.ogg[39m[0m
+[  64% ] [90m[1mreimport[22m | eng_i4_2_off.ogg[39m[0m
+[  65% ] [90m[1mreimport[22m | eng_i4_2_on.ogg[39m[0m
+[  65% ] [90m[1mreimport[22m | eng_i4_3_off.ogg[39m[0m
+[  66% ] [90m[1mreimport[22m | eng_i4_3_on.ogg[39m[0m
+[  66% ] [90m[1mreimport[22m | eng_i4_4_off.ogg[39m[0m
+[  66% ] [90m[1mreimport[22m | eng_i4_4_on.ogg[39m[0m
+[  67% ] [90m[1mreimport[22m | eng_i4_5_off.ogg[39m[0m
+[  67% ] [90m[1mreimport[22m | eng_i4_5_on.ogg[39m[0m
+[  67% ] [90m[1mreimport[22m | eng_i4_6_off.ogg[39m[0m
+[  68% ] [90m[1mreimport[22m | eng_i4_6_on.ogg[39m[0m
+[  68% ] [90m[1mreimport[22m | eng_i4_7_off.ogg[39m[0m
+[  69% ] [90m[1mreimport[22m | eng_i4_7_on.ogg[39m[0m
+[  69% ] [90m[1mreimport[22m | eng_i6t_0_off.ogg[39m[0m
+[  69% ] [90m[1mreimport[22m | usr_condensed_800.ttf[39m[0m
+[  70% ] [90m[1mreimport[22m | usr_condensed_600.ttf[39m[0m
+[  70% ] [90m[1mreimport[22m | eng_v10_1_off.ogg[39m[0m
+[  70% ] [90m[1mreimport[22m | eng_v10_1_on.ogg[39m[0m
+[  71% ] [90m[1mreimport[22m | eng_v10_2_off.ogg[39m[0m
+[  71% ] [90m[1mreimport[22m | eng_v10_2_on.ogg[39m[0m
+[  71% ] [90m[1mreimport[22m | eng_v10_3_off.ogg[39m[0m
+[  72% ] [90m[1mreimport[22m | eng_v10_3_on.ogg[39m[0m
+[  72% ] [90m[1mreimport[22m | eng_v10_4_off.ogg[39m[0m
+[  73% ] [90m[1mreimport[22m | eng_v10_4_on.ogg[39m[0m
+[  73% ] [90m[1mreimport[22m | eng_v10_5_off.ogg[39m[0m
+[  73% ] [90m[1mreimport[22m | eng_v10_5_on.ogg[39m[0m
+[  74% ] [90m[1mreimport[22m | eng_v10_6_off.ogg[39m[0m
+[  74% ] [90m[1mreimport[22m | eng_v10_6_on.ogg[39m[0m
+[  74% ] [90m[1mreimport[22m | go.ogg[39m[0m
+[  75% ] [90m[1mreimport[22m | heli_far.ogg[39m[0m
+[  75% ] [90m[1mreimport[22m | hit_big_1.ogg[39m[0m
+[  76% ] [90m[1mreimport[22m | hit_big_2.ogg[39m[0m
+[  76% ] [90m[1mreimport[22m | hit_big_3.ogg[39m[0m
+[  76% ] [90m[1mreimport[22m | hit_small_1.ogg[39m[0m
+[  77% ] [90m[1mreimport[22m | hit_small_2.ogg[39m[0m
+[  77% ] [90m[1mreimport[22m | hit_small_3.ogg[39m[0m
+[  77% ] [90m[1mreimport[22m | horn.ogg[39m[0m
+[  78% ] [90m[1mreimport[22m | join.ogg[39m[0m
+[  78% ] [90m[1mreimport[22m | kerb.ogg[39m[0m
+[  78% ] [90m[1mreimport[22m | eng_v8f_5_on.ogg[39m[0m
+[  79% ] [90m[1mreimport[22m | eng_v8f_6_off.ogg[39m[0m
+[  79% ] [90m[1mreimport[22m | eng_v8f_6_on.ogg[39m[0m
+[  80% ] [90m[1mreimport[22m | eng_v8f_7_off.ogg[39m[0m
+[  80% ] [90m[1mreimport[22m | eng_v8f_7_on.ogg[39m[0m
+[  80% ] [90m[1mreimport[22m | eng_v8m_0_off.ogg[39m[0m
+[  81% ] [90m[1mreimport[22m | eng_v8m_0_on.ogg[39m[0m
+[  81% ] [90m[1mreimport[22m | eng_v8m_1_off.ogg[39m[0m
+[  81% ] [90m[1mreimport[22m | eng_v8m_1_on.ogg[39m[0m
+[  82% ] [90m[1mreimport[22m | eng_v8m_2_off.ogg[39m[0m
+[  82% ] [90m[1mreimport[22m | eng_v8m_2_on.ogg[39m[0m
+[  83% ] [90m[1mreimport[22m | eng_v8m_3_off.ogg[39m[0m
+[  83% ] [90m[1mreimport[22m | eng_v8m_3_on.ogg[39m[0m
+[  83% ] [90m[1mreimport[22m | eng_v8m_4_off.ogg[39m[0m
+[  84% ] [90m[1mreimport[22m | eng_v8m_4_on.ogg[39m[0m
+[  84% ] [90m[1mreimport[22m | eng_v8m_5_off.ogg[39m[0m
+[  84% ] [90m[1mreimport[22m | eng_v8m_5_on.ogg[39m[0m
+[  85% ] [90m[1mreimport[22m | eng_v8m_6_off.ogg[39m[0m
+[  85% ] [90m[1mreimport[22m | eng_v8m_6_on.ogg[39m[0m
+[  85% ] [90m[1mreimport[22m | eng_v8m_7_off.ogg[39m[0m
+[  86% ] [90m[1mreimport[22m | eng_v8m_7_on.ogg[39m[0m
+[  86% ] [90m[1mreimport[22m | eng_v10_0_off.ogg[39m[0m
+[  87% ] [90m[1mreimport[22m | falkon_lod1.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  87% ] [90m[1mreimport[22m | falkon.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  87% ] [90m[1mreimport[22m | driver_lod1.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  88% ] [90m[1mreimport[22m | driver.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  88% ] [90m[1mreimport[22m | doruk_lod1.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  88% ] [90m[1mreimport[22m | doruk.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  89% ] [90m[1mreimport[22m | devriye_lod1.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  89% ] [90m[1mreimport[22m | devriye.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  90% ] [90m[1mreimport[22m | bust.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  90% ] [90m[1mreimport[22m | atmaca_lod1.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  90% ] [90m[1mreimport[22m | atmaca.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  91% ] [90m[1mreimport[22m | yagiz_lod1.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  91% ] [90m[1mreimport[22m | yildirim.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  91% ] [90m[1mreimport[22m | yildirim_lod1.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  92% ] [90m[1mreimport[22m | zirve.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  92% ] [90m[1mreimport[22m | zirve_lod1.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  92% ] [90m[1mreimport[22m | yagiz.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  93% ] [90m[1mreimport[22m | wheels_lod1.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  93% ] [90m[1mreimport[22m | wheels.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  94% ] [90m[1mreimport[22m | trafik_van.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  94% ] [90m[1mreimport[22m | trafik_taxi.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  94% ] [90m[1mreimport[22m | trafik_sedan.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  95% ] [90m[1mreimport[22m | trafik_otobus.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  95% ] [90m[1mreimport[22m | trafik_kamyon.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  95% ] [90m[1mreimport[22m | trafik_hatch.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  96% ] [90m[1mreimport[22m | poyraz_lod1.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  96% ] [90m[1mreimport[22m | poyraz.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  97% ] [90m[1mreimport[22m | kivilcim_lod1.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  97% ] [90m[1mreimport[22m | trees.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  97% ] [90m[1mreimport[22m | kivilcim.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  98% ] [90m[1mreimport[22m | karayel_lod1.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  98% ] [90m[1mreimport[22m | karayel.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  98% ] [90m[1mreimport[22m | golge_lod1.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  99% ] [90m[1mreimport[22m | golge.glb[39m[0m
+[   0% ] [90m[1mimport[22m | Started Import Scene (104 steps)[39m[0m
+[   0% ] [90m[1mimport[22m | Importing Scene...[39m[0m
+[   1% ] [90m[1mimport[22m | Running Custom Script...[39m[0m
+[  99% ] [90m[1mimport[22m | Saving...[39m[0m
+[92m[ DONE ][39m [1mimport[22m
+[0m
+[  99% ] [90m[1mreimport[22m | Finalizing Asset Import...[39m[0m
+[92m[ DONE ][39m [1mreimport[22m
+[0m
+[   0% ] [90m[1mreimport[22m | Started (Re)Importing Assets (270 steps)[39m[0m
+[   0% ] [90m[1mreimport[22m | Executing post-reimport operations...[39m[0m
+[92m[ DONE ][39m [1mreimport[22m
+[0m
+[   0% ] [90m[1mloading_editor_layout[22m | Started Loading editor (5 steps)[39m[0m
+[   0% ] [90m[1mloading_editor_layout[22m | Loading editor layout...[39m[0m
+[92m[ DONE ][39m [1mloading_editor_layout[22m
+[0m
+cannot connect to daemon at tcp:5037: Connection refused
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+
+[   0% ] [90m[1mfirst_scan_filesystem[22m | Started Project initialization (5 steps)[39m[0m
+[   0% ] [90m[1mfirst_scan_filesystem[22m | Scanning file structure...[39m[0m
+[  16% ] [90m[1mfirst_scan_filesystem[22m | Loading global class names...[39m[0m
+[  33% ] [90m[1mfirst_scan_filesystem[22m | Verifying GDExtensions...[39m[0m
+[  50% ] [90m[1mfirst_scan_filesystem[22m | Creating autoload scripts...[39m[0m
+[  66% ] [90m[1mfirst_scan_filesystem[22m | Initializing plugins...[39m[0m
+[  83% ] [90m[1mfirst_scan_filesystem[22m | Starting file scan...[39m[0m
+[92m[ DONE ][39m [1mfirst_scan_filesystem[22m
+[0m
+[   0% ] [90m[1mexport[22m | Started Exporting for Android (105 steps)[39m[0m
+0 param: --xr_mode_regular
+1 param: --xr-mode
+2 param: off
+3 param: --fullscreen
+4 param: --background_color
+5 param: #000000
+[92m[ DONE ][39m [1mexport[22m
+[0m
+cannot connect to daemon at tcp:5037: Connection refused
+total 92628
+drwxr-xr-x  2 runner runner     4096 Dec 29 23:27 .
+drwxr-xr-x 18 runner runner     4096 Dec 29 23:25 ..
+-rw-r--r--  1 runner runner        0 Dec 29 23:25 .gdignore
+-rw-r--r--  1 runner runner 94840107 Dec 29 23:27 UltimateStreetRacing-deneme.apk
