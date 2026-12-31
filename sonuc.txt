@@ -1,0 +1,12 @@
+edit 02504229201098590484
+bundle: {
+  "versionCode": 16,
+  "sha1": "9615580b701477420f36689e3a18c4514b96569f",
+  "sha256": "1067473abb259270aeea9cecd5be3c92800123ab79eab689f66a4ba65f822774"
+}
+{"track":"alpha","releases":[{"name":"16 (1.1.1)","versionCodes":["16"],"releaseNotes":[{"language":"tr-TR","text":"Yeni dokular, yol tabelaları ve görevler eklendi. Yarış sonlarında en fazla 5 dakikada bir reklam gösteriliyor."}],"status":"completed"}]}
+{
+  "id": "02504229201098590484",
+  "expiryTimeSeconds": "1798705497"
+}
+
