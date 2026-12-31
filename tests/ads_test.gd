@@ -15,7 +15,9 @@ func ok(c: bool, what: String) -> void:
 	print("ok   " if c else "FAIL ", what)
 	if not c: fails += 1
 func hit() -> void: n += 1
+func free_gap() -> void: Ads._last_ms = Time.get_ticks_msec() - Ads.GAP_MS - 1
 func _ready() -> void:
+	free_gap()
 	Ads.between(hit)
 	ok(n == 1, "no plugin: goes on at once")
 	var f := Fake.new()
@@ -23,6 +25,11 @@ func _ready() -> void:
 	Ads.between(hit)
 	ok(n == 2 and f.shows == 0 and f.loads == 1, "no ad yet: goes on and asks for one")
 	f.ready = true
+	Ads._last_ms = Time.get_ticks_msec()
+	Ads.between(hit)
+	ok(n == 3 and f.shows == 0, "within 5 minutes of the last ad: no ad, goes on")
+	n = 2
+	free_gap()
 	Ads.between(hit)
 	ok(n == 2 and f.shows == 1 and Ads.showing and AudioServer.is_bus_mute(0), "ad up: game waits, silent")
 	Ads.between(hit)
@@ -31,6 +38,8 @@ func _ready() -> void:
 	ok(n == 3 and not Ads.showing and not AudioServer.is_bus_mute(0), "ad closed: goes on with sound")
 	f.closed.emit()
 	ok(n == 3, "a late second answer is ignored")
+	ok(Time.get_ticks_msec() - Ads._last_ms < 1000, "the shown ad starts the 5-minute wait")
+	free_gap()
 	Ads.between(hit)
 	await get_tree().create_timer(5.0).timeout
 	ok(n == 4 and not Ads.showing, "no answer: the game frees itself")
@@ -49,6 +58,8 @@ func _ready() -> void:
 	for c in m.race.get_children():
 		if c is ResultsScreen: r = c
 	f.shows = 0
+	f.ready = true
+	free_gap()
 	r.again.emit()
 	ok(f.shows == 1 and m.race == first, "again: the ad comes first")
 	m.pause()

@@ -3,12 +3,15 @@ extends Node
 ## before the ad has arrived the game simply goes on.
 
 const TEST_UNIT := "ca-app-pub-3940256099942544/1033173712"   # Google's public test ad
+const STORE_UNIT := "ca-app-pub-5425620592844224/8795312670"   # USR "Yaris sonu gecis" (AdMob)
+const GAP_MS := 5 * 60 * 1000   # at most one ad every 5 minutes
 const GIVE_UP := 4.0   # seconds of running game without an answer: never trap the player
 
 var plugin: Object
 var showing := false
 var _then := Callable()
 var _t := 0.0
+var _last_ms := 0   # game start counts as the last ad: the first one comes 5 minutes in
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -18,11 +21,14 @@ func _ready() -> void:
 func use(p: Object) -> void:
 	plugin = p
 	plugin.connect("closed", _done)
-	plugin.call("start", TEST_UNIT)
+	plugin.call("start", STORE_UNIT if OS.has_feature("magaza") else TEST_UNIT)
 
 ## Shows the ad if one is waiting, then runs `then`. Always runs it exactly once.
 func between(then: Callable) -> void:
 	if showing:
+		return
+	if Time.get_ticks_msec() - _last_ms < GAP_MS:
+		then.call()
 		return
 	if plugin == null or not plugin.call("isReady"):
 		if plugin != null:
@@ -30,6 +36,7 @@ func between(then: Callable) -> void:
 		then.call()
 		return
 	showing = true
+	_last_ms = Time.get_ticks_msec()
 	_then = then
 	_t = 0.0
 	AudioServer.set_bus_mute(0, true)

@@ -27,6 +27,8 @@ jobs:
           unzip -qo -j /tmp/t.tpz -d $T; rm /tmp/t.tpz
           mkdir -p android/build; unzip -qo $T/android_source.zip -d android/build
           echo -n 4.5.1.stable > android/.build_version; touch android/build/.gdignore
+          # Reklam eklentisi (AdMob, yaris sonu gecis reklami)
+          python3 android_eklenti/kur.py ca-app-pub-5425620592844224~4476793718
           # Android 16 bu izin olmadan geri tusunu oyuna iletmez (hedef 36), deneme surumuyle ayni
           M=android/build/AndroidManifest.xml; [ -f $M ] || M=android/build/src/main/AndroidManifest.xml
           sed -i -E 's/<application( |$)/<application android:enableOnBackInvokedCallback="false" /' $M
