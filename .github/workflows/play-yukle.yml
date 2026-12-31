@@ -1,0 +1,53 @@
+name: Play kapali test yukleme
+# aab-derleme dalindaki imzali paketi Play'in kapali test (alpha) kanalina yukler ve incelemeye gonderir.
+# Anahtar yok: GitHub kimligiyle (workload identity) usr-play-yukleme hesabina gecilir.
+on:
+  push:
+    branches: [play-yukleme]
+permissions:
+  contents: write
+  id-token: write
+jobs:
+  yukle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Paketi al
+        run: |
+          set -eo pipefail
+          git clone -q --depth 1 -b aab-derleme "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" /tmp/a
+          cat /tmp/a/aab.* > /tmp/usr.aab
+          (cd /tmp; echo "$(cut -d' ' -f1 a/sha256.txt)  usr.aab" | sha256sum -c -)
+          cat /tmp/a/kaynak.txt
+      - uses: google-github-actions/auth@v2
+        id: auth
+        with:
+          workload_identity_provider: projects/571490525246/locations/global/workloadIdentityPools/usr-github/providers/github
+          service_account: usr-play-yukleme@gen-lang-client-0964860101.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+      - name: Yukle ve gonder
+        env:
+          TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          set -eo pipefail
+          exec > >(tee /tmp/sonuc.txt) 2>&1
+          P=com.sviapp.ultimatestreetracing; A=https://androidpublisher.googleapis.com/androidpublisher/v3/applications/$P
+          U=https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/$P
+          H="Authorization: Bearer $TOKEN"
+          E=$(curl -sS -f -X POST -H "$H" -H "Content-Type: application/json" -d '{}' $A/edits | jq -r .id)
+          echo "edit $E"
+          R=$(curl -sS -X POST -H "$H" -H "Content-Type: application/octet-stream" --data-binary @/tmp/usr.aab "$U/edits/$E/bundles?uploadType=media")
+          echo "bundle: $R"
+          V=$(echo "$R" | jq -r .versionCode); test "$V" = 15
+          T='{"track":"alpha","releases":[{"name":"15 (1.1.0)","versionCodes":["15"],"status":"completed","releaseNotes":[{"language":"tr-TR","text":"Açılışta kapanma sorunu ve geri tuşu düzeltildi. Çıkışta onay soruluyor."}]}]}'
+          curl -sS -f -X PUT -H "$H" -H "Content-Type: application/json" -d "$T" $A/edits/$E/tracks/alpha | jq -c .
+          curl -sS -X POST -H "$H" $A/edits/$E:commit | tee /tmp/commit.json; echo
+          jq -e .id /tmp/commit.json >/dev/null
+      - name: Sonucu dala koy
+        if: always()
+        run: |
+          mkdir /tmp/o; cp /tmp/sonuc.txt /tmp/o/ 2>/dev/null || echo "sonuc yok" > /tmp/o/sonuc.txt
+          cd /tmp/o; git init -q -b play-sonuc; git config user.name bot; git config user.email bot@users.noreply.github.com
+          git add -A; git commit -qm "Play yukleme sonucu $GITHUB_RUN_ID"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" play-sonuc
