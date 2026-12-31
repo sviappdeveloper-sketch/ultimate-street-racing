@@ -39,8 +39,8 @@ jobs:
           echo "edit $E"
           R=$(curl -sS -X POST -H "$H" -H "Content-Type: application/octet-stream" --data-binary @/tmp/usr.aab "$U/edits/$E/bundles?uploadType=media")
           echo "bundle: $R"
-          V=$(echo "$R" | jq -r .versionCode); test "$V" = 15
-          T='{"track":"alpha","releases":[{"name":"15 (1.1.0)","versionCodes":["15"],"status":"completed","releaseNotes":[{"language":"tr-TR","text":"Açılışta kapanma sorunu ve geri tuşu düzeltildi. Çıkışta onay soruluyor."}]}]}'
+          V=$(echo "$R" | jq -r .versionCode); test "$V" = 16
+          T='{"track":"alpha","releases":[{"name":"16 (1.1.1)","versionCodes":["16"],"status":"completed","releaseNotes":[{"language":"tr-TR","text":"Yeni dokular, yol tabelaları ve görevler eklendi. Yarış sonlarında en fazla 5 dakikada bir reklam gösteriliyor."}]}]}'
           curl -sS -f -X PUT -H "$H" -H "Content-Type: application/json" -d "$T" $A/edits/$E/tracks/alpha | jq -c .
           curl -sS -X POST -H "$H" $A/edits/$E:commit | tee /tmp/commit.json; echo
           jq -e .id /tmp/commit.json >/dev/null
