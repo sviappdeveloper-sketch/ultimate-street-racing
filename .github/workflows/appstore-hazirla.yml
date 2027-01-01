@@ -13,6 +13,7 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID || '195bfec6-edd0-4a8e-8cd8-6a1d5d51bb6e' }}
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
       BUILD_NO: "4"
+      ADIMLAR: "yas,surum_metinleri"
     steps:
       - uses: actions/checkout@v4
       - run: python3 -m pip install --quiet pyjwt cryptography && python3 tools/appstore_hazirla.py

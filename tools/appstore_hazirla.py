@@ -103,7 +103,7 @@ def yas():
         "violenceRealisticProlongedGraphicOrSadistic": "NONE", "gunsOrOtherWeapons": "NONE",
         "gambling": False, "unrestrictedWebAccess": False, "lootBox": False, "advertising": True,
         "ageAssurance": False, "healthOrWellnessTopics": False, "messagingAndChat": True,
-        "parentalControls": False, "userGeneratedContent": True,
+        "parentalControls": False, "userGeneratedContent": True, "socialMedia": False,
     }
     patch_tolerant("ageRatingDeclarations", d["id"], f"/ageRatingDeclarations/{d['id']}", attrs)
 
@@ -143,6 +143,7 @@ def surum_metinleri():
 
 def inceleme_bilgisi():
     attrs = {"contactFirstName": "Seyfullah", "contactLastName": "Sivi", "contactEmail": "iletisim@sviapp.com",
+             "contactPhone": os.environ.get("INCELEME_TEL", ""),
              "demoAccountRequired": False, "notes": T["reviewNotes"]}
     try:
         d = call("GET", f"/appStoreVersions/{VER}/appStoreReviewDetail", quiet=True)["data"]
@@ -219,6 +220,12 @@ def ulkeler():
 
 
 VLOC = None
+ONLY = [x for x in os.environ.get("ADIMLAR", "").split(",") if x]
+_step = step
+def step(name, fn):
+    if ONLY and fn.__name__ not in ONLY:
+        return
+    _step(name, fn)
 step("Kategori (Oyun > Yarış)", kategori)
 step("Ad, alt başlık, gizlilik adresi", bilgi_metinleri)
 step("Yaş derecelendirmesi", yas)
