@@ -59,3 +59,5 @@ Deneme 18 (30 Aralık 2026, `reklam` dalı): Kaçak modu şehir dışında. `Cit
 - Gizli değer: `ASC_KEY_P8` (Top Potada ile aynı App Store Connect anahtarı, kimlik 9PJ9V3965R). Anahtar iş bitince silinir.
 - Paket kimliği: com.sviapp.ultimatestreetracing. App Store Connect kaydı API ile açılamaz, elle açılır.
 - İlk iPhone sürümü reklamsız (AdMob eklentisi yalnız Android).
+- iOS reklam: `ios_eklenti/` içinde kendi GDExtension eklentimiz (usr_ads.mm, godot-cpp 4.5, Google Mobile Ads SDK 13.13 statik bağlı, UMP izni, ATT izni). Derlemede `ios_eklenti/derle.sh` çalışır, çıktı `res://ios_ads/` (depoda yok). AdMob iOS uygulaması ca-app-pub-5425620592844224~8649621838, birim ca-app-pub-5425620592844224/7137375400 ("Yaris sonu gecis iOS"). Godot'nun ürettiği libusr_ads.framework'e MinimumOSVersion 15.0 ve birleşik PrivacyInfo.xcprivacy derleme sırasında eklenir.
+- 1 Ocak 2027: derleme 1 (reklamsız) ve derleme 4 (reklamlı), ikisi de 1.1.1, App Store Connect'e yüklendi.
