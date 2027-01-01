@@ -1,0 +1,117 @@
+name: iOS TestFlight
+# GitHub'in Mac sunucusunda: Godot ile Xcode projesi uretir, App Store Connect API anahtariyla imzalar,
+# TestFlight'a yukler. Gerekli gizli deger: ASC_KEY_P8 (App Store Connect .p8 anahtarinin tum metni).
+# Baska bir anahtar kullaniliyorsa ASC_KEY_ID de eklenir. Anahtar is bitince silinir.
+# "hazirlik" girdisiyle calistirilirsa yalnizca paket kimligini olusturur ve kaydi kontrol eder.
+on:
+  push:
+    branches: [ios]
+  workflow_dispatch:
+    inputs:
+      hazirlik:
+        description: "Yalnizca paket kimligi ve kayit kontrolu (1)"
+        default: "0"
+permissions:
+  contents: write
+concurrency: { group: ios-testflight, cancel-in-progress: true }
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID || '9PJ9V3965R' }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID || '195bfec6-edd0-4a8e-8cd8-6a1d5d51bb6e' }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      APPLE_TEAM_ID: GS55JS3WKJ
+      P12_PASS: usr-ci-gecici
+      SADECE_HAZIRLIK: ${{ github.event.inputs.hazirlik || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Anahtar kontrolu
+        run: |
+          if [ -z "$ASC_KEY_P8" ]; then echo "::error title=anahtar::ASC_KEY_P8 gizli degeri eksik"; exit 1; fi
+      - name: Paket kimligi, sertifika ve profil
+        run: |
+          python3 -m pip install --quiet --break-system-packages pyjwt cryptography || python3 -m pip install --quiet pyjwt cryptography
+          python3 tools/ios_signing.py
+      - name: Kayit var mi
+        if: env.SADECE_HAZIRLIK != '1'
+        run: |
+          if [ -z "$APP_STORE_APP_ID" ]; then echo "::error title=kayit::App Store Connect'te uygulama kaydi yok"; exit 1; fi
+      - name: Xcode 26 sec
+        if: env.SADECE_HAZIRLIK != '1'
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$X" ]; then echo "::error title=xcode::Xcode 26 yok"; ls -d /Applications/Xcode*; exit 1; fi
+          sudo xcode-select -s "$X/Contents/Developer"; xcodebuild -version
+      - name: Godot ile Xcode projesi
+        if: env.SADECE_HAZIRLIK != '1'
+        run: |
+          set -eo pipefail
+          B=https://github.com/godotengine/godot/releases/download/4.5.1-stable
+          curl -sSfL -o /tmp/g.zip $B/Godot_v4.5.1-stable_macos.universal.zip
+          curl -sSfL -o /tmp/t.tpz $B/Godot_v4.5.1-stable_export_templates.tpz
+          unzip -qo /tmp/g.zip -d /tmp
+          G=/tmp/Godot.app/Contents/MacOS/Godot
+          T="$HOME/Library/Application Support/Godot/export_templates/4.5.1.stable"; mkdir -p "$T"
+          unzip -qo -j /tmp/t.tpz "templates/ios.zip" "templates/version.txt" -d "$T"; rm /tmp/t.tpz
+          N=$((${{ github.run_number }}))
+          sed -i '' -E "s/^application\/version=.*/application\/version=\"$N\"/" export_presets.cfg
+          echo "BUILD_NO=$N" >> $GITHUB_ENV
+          $G --headless --import || true
+          mkdir -p builds/ios
+          $G --headless --export-release iOS "$PWD/builds/ios/UltimateStreetRacing.ipa" 2>&1 | tee /tmp/export.txt
+          P=$(ls -d builds/ios/*.xcodeproj | head -1); test -n "$P"
+          echo "XPROJ=$P" >> $GITHUB_ENV; ls builds/ios
+      - name: Anahtarlik ve profil
+        if: env.SADECE_HAZIRLIK != '1'
+        run: |
+          KC=$RUNNER_TEMP/ci.keychain-db
+          security create-keychain -p ci "$KC"; security set-keychain-settings -lut 21600 "$KC"; security unlock-keychain -p ci "$KC"
+          security import $RUNNER_TEMP/dagitim.p12 -P "$P12_PASS" -A -t cert -f pkcs12 -k "$KC"
+          security set-key-partition-list -S apple-tool:,apple: -k ci "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$d"; cp $RUNNER_TEMP/profil.mobileprovision "$d/$PROFILE_UUID.mobileprovision"; done
+          echo "KC=$KC" >> $GITHUB_ENV
+      - name: Arsivle
+        if: env.SADECE_HAZIRLIK != '1'
+        run: |
+          set -o pipefail
+          S=$(basename "$XPROJ" .xcodeproj)
+          if ! xcodebuild -project "$XPROJ" -scheme "$S" -configuration Release -destination 'generic/platform=iOS' \
+               -archivePath $RUNNER_TEMP/USR.xcarchive CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=$APPLE_TEAM_ID \
+               CODE_SIGN_IDENTITY="Apple Distribution" PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
+               OTHER_CODE_SIGN_FLAGS="--keychain $KC" archive > /tmp/arsiv.txt 2>&1; then
+            grep -iE "error:" /tmp/arsiv.txt | head -20 | while IFS= read -r l; do echo "::error title=arsiv::$l"; done
+            tail -60 /tmp/arsiv.txt; exit 1
+          fi
+      - name: IPA ve TestFlight
+        if: env.SADECE_HAZIRLIK != '1'
+        run: |
+          set -o pipefail
+          cat > $RUNNER_TEMP/export.plist <<EOP
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>provisioningProfiles</key><dict><key>com.sviapp.ultimatestreetracing</key><string>$PROFILE_NAME</string></dict>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>uploadSymbols</key><true/>
+          </dict></plist>
+          EOP
+          xcodebuild -exportArchive -archivePath $RUNNER_TEMP/USR.xcarchive -exportOptionsPlist $RUNNER_TEMP/export.plist \
+            -exportPath $RUNNER_TEMP/ipa > /tmp/ipa.txt 2>&1 || { grep -iE "error" /tmp/ipa.txt | head -20; exit 1; }
+          IPA=$(ls $RUNNER_TEMP/ipa/*.ipa | head -1); ls -la "$IPA"
+          mkdir -p ~/.appstoreconnect/private_keys
+          printf '%s\n' "$ASC_KEY_P8" > ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
+          xcrun altool --upload-app -f "$IPA" -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" 2>&1 | tee /tmp/yukle.txt
+          grep -qiE "No errors uploading|UPLOAD SUCCEEDED" /tmp/yukle.txt || { echo "::error title=yukle::Yukleme basarisiz"; exit 1; }
+          echo "::notice title=yukle::Derleme $BUILD_NO TestFlight'a yuklendi"
+      - name: Temizlik
+        if: always()
+        run: |
+          rm -f ~/.appstoreconnect/private_keys/*.p8 $RUNNER_TEMP/dagitim.p12
+          [ -n "$KC" ] && security delete-keychain "$KC" || true
