@@ -1,0 +1,16 @@
+name: TestFlight ic test grubu
+on:
+  push:
+    branches: [testflight-grup]
+permissions:
+  contents: read
+jobs:
+  grup:
+    runs-on: ubuntu-latest
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID || '9PJ9V3965R' }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID || '195bfec6-edd0-4a8e-8cd8-6a1d5d51bb6e' }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install --quiet pyjwt cryptography && python3 tools/testflight_grup.py
