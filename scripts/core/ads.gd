@@ -1,9 +1,11 @@
 extends Node
-## One full-screen ad between races (Android). Without the plugin, without internet or
+## One full-screen ad between races (Android and iOS). Without the plugin, without internet or
 ## before the ad has arrived the game simply goes on.
 
 const TEST_UNIT := "ca-app-pub-3940256099942544/1033173712"   # Google's public test ad
 const STORE_UNIT := "ca-app-pub-5425620592844224/8795312670"   # USR "Yaris sonu gecis" (AdMob)
+const IOS_TEST_UNIT := "ca-app-pub-3940256099942544/4411468910"   # Google's public iOS test ad
+const IOS_STORE_UNIT := "ca-app-pub-5425620592844224/7137375400"   # USR "Yaris sonu gecis iOS"
 const GAP_MS := 5 * 60 * 1000   # at most one ad every 5 minutes
 const GIVE_UP := 4.0   # seconds of running game without an answer: never trap the player
 
@@ -21,7 +23,13 @@ func _ready() -> void:
 func use(p: Object) -> void:
 	plugin = p
 	plugin.connect("closed", _done)
-	plugin.call("start", STORE_UNIT if OS.has_feature("magaza") else TEST_UNIT)
+	plugin.call("start", unit_id())
+
+func unit_id() -> String:
+	var store := OS.has_feature("magaza")
+	if OS.get_name() == "iOS":
+		return IOS_STORE_UNIT if store else IOS_TEST_UNIT
+	return STORE_UNIT if store else TEST_UNIT
 
 ## Shows the ad if one is waiting, then runs `then`. Always runs it exactly once.
 func between(then: Callable) -> void:

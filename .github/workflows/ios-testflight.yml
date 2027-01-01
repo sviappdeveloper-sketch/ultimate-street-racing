@@ -44,6 +44,9 @@ jobs:
           X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
           if [ -z "$X" ]; then echo "::error title=xcode::Xcode 26 yok"; ls -d /Applications/Xcode*; exit 1; fi
           sudo xcode-select -s "$X/Contents/Developer"; xcodebuild -version
+      - name: Reklam eklentisi (AdMob, GDExtension)
+        if: env.SADECE_HAZIRLIK != '1'
+        run: bash ios_eklenti/derle.sh
       - name: Godot ile Xcode projesi
         if: env.SADECE_HAZIRLIK != '1'
         run: |
@@ -61,8 +64,16 @@ jobs:
           $G --headless --import || true
           mkdir -p builds/ios
           $G --headless --export-release iOS "$PWD/builds/ios/UltimateStreetRacing.ipa" 2>&1 | tee /tmp/export.txt
+          grep -iE "error|gdextension|usr_ads" /tmp/export.txt | head -20 || true
           P=$(ls -d builds/ios/*.xcodeproj | head -1); test -n "$P"
           echo "XPROJ=$P" >> $GITHUB_ENV; ls builds/ios
+          find builds/ios -iname "*usr_ads*" -o -iname "UsrAds*" | head
+          B="$RUNNER_TEMP/iosads/bundles.txt"
+          if [ -s "$B" ]; then
+            mkdir -p builds/ios/reklam_kaynak; L=()
+            while IFS= read -r b; do cp -R "$b" builds/ios/reklam_kaynak/; L+=("builds/ios/reklam_kaynak/$(basename "$b")"); done < "$B"
+            ruby ios_eklenti/ekle_kaynak.rb "$P" "${L[@]}"
+          fi
       - name: Anahtarlik ve profil
         if: env.SADECE_HAZIRLIK != '1'
         run: |
