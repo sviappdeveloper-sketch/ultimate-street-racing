@@ -53,9 +53,12 @@ if [ "$STATIC" = 1 ]; then
     usr_ads.o "$LIB" -ObjC "$GADBIN" "$UMPBIN" "${SWIFT[@]}" "${SYS[@]}"
   : > bundles.txt
   for F in "$GADS/GoogleMobileAds.framework" "$UMPS/UserMessagingPlatform.framework"; do
-    find "$F" -maxdepth 2 -type d -name '*.bundle' >> bundles.txt || true
+    find "$F" -type d -name '*.bundle' >> bundles.txt || true
   done
   echo "Kaynak paketleri:"; cat bundles.txt
+  # Statik baglanan SDK'larin gizlilik bildirimlerini tek dosyada birlestir (eklenti cercevesine konur).
+  find "$GAD" "$UMP" -name PrivacyInfo.xcprivacy | grep -v simulator | tee manifests.txt
+  python3 "$HERE/gizlilik_birlestir.py" "$W/PrivacyInfo.xcprivacy" $(cat manifests.txt)
 else
   xcrun clang++ "${FL[@]}" -dynamiclib -install_name @rpath/libusr_ads.dylib -o libusr_ads.dylib \
     usr_ads.o "$LIB" -F "$GADS" -F "$UMPS" -framework GoogleMobileAds -framework UserMessagingPlatform \

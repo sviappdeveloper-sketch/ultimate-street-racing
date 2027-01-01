@@ -68,6 +68,13 @@ jobs:
           P=$(ls -d builds/ios/*.xcodeproj | head -1); test -n "$P"
           echo "XPROJ=$P" >> $GITHUB_ENV; ls builds/ios
           find builds/ios -iname "*usr_ads*" -o -iname "UsrAds*" | head
+          # Godot'nun urettigi eklenti cercevesi: en dusuk iOS surumu uygulamayla ayni olsun, gizlilik bildirimi icinde olsun
+          for FW in $(find builds/ios -type d -name "libusr_ads.framework"); do
+            PL="$FW/Info.plist"
+            /usr/libexec/PlistBuddy -c "Set :MinimumOSVersion 15.0" "$PL" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :MinimumOSVersion string 15.0" "$PL"
+            [ -f "$RUNNER_TEMP/iosads/PrivacyInfo.xcprivacy" ] && cp "$RUNNER_TEMP/iosads/PrivacyInfo.xcprivacy" "$FW/"
+            echo "Cerceve duzeltildi: $FW"; /usr/libexec/PlistBuddy -c "Print" "$PL"
+          done
           B="$RUNNER_TEMP/iosads/bundles.txt"
           if [ -s "$B" ]; then
             mkdir -p builds/ios/reklam_kaynak; L=()
