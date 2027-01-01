@@ -35,6 +35,10 @@ echo "LIB: $LIB"
 echo "== derle"
 SDK=$(xcrun --sdk iphoneos --show-sdk-path)
 FL=(-arch arm64 -isysroot "$SDK" -miphoneos-version-min=15.0)
+# Reklam SDK'sinin icinde Swift kodu var: Swift uyumluluk kitapliklari ve sistemdeki Swift calisma zamani.
+TC=$(dirname "$(dirname "$(xcrun --find swiftc)")")
+SWIFT=(-L "$TC/lib/swift/iphoneos" -L "$SDK/usr/lib/swift" -Wl,-rpath,/usr/lib/swift)
+ls "$TC/lib/swift/iphoneos" | grep -i compatibility || true
 xcrun clang++ "${FL[@]}" -std=c++17 -fobjc-arc -fPIC -O2 -DNDEBUG -DIOS_ENABLED \
   -I godot-cpp/include -I godot-cpp/gen/include -I godot-cpp/gdextension \
   -F "$GADS" -F "$UMPS" -c "$HERE/usr_ads.mm" -o usr_ads.o
@@ -43,10 +47,10 @@ SYS=(-framework Foundation -framework UIKit -framework AdSupport -framework Audi
      -framework JavaScriptCore -framework MediaPlayer -framework MessageUI -framework MobileCoreServices
      -framework QuartzCore -framework SafariServices -framework Security -framework StoreKit
      -framework SystemConfiguration -framework WebKit -weak_framework AppTrackingTransparency
-     -weak_framework AdServices -lz -lsqlite3 -lc++)
+     -weak_framework AdServices -lz -lsqlite3)
 if [ "$STATIC" = 1 ]; then
   xcrun clang++ "${FL[@]}" -dynamiclib -install_name @rpath/libusr_ads.dylib -o libusr_ads.dylib \
-    usr_ads.o "$LIB" -ObjC "$GADBIN" "$UMPBIN" "${SYS[@]}"
+    usr_ads.o "$LIB" -ObjC "$GADBIN" "$UMPBIN" "${SWIFT[@]}" "${SYS[@]}"
   : > bundles.txt
   for F in "$GADS/GoogleMobileAds.framework" "$UMPS/UserMessagingPlatform.framework"; do
     find "$F" -maxdepth 2 -type d -name '*.bundle' >> bundles.txt || true
@@ -55,7 +59,7 @@ if [ "$STATIC" = 1 ]; then
 else
   xcrun clang++ "${FL[@]}" -dynamiclib -install_name @rpath/libusr_ads.dylib -o libusr_ads.dylib \
     usr_ads.o "$LIB" -F "$GADS" -F "$UMPS" -framework GoogleMobileAds -framework UserMessagingPlatform \
-    -Wl,-rpath,@executable_path/Frameworks "${SYS[@]}"
+    -Wl,-rpath,@executable_path/Frameworks "${SWIFT[@]}" "${SYS[@]}"
   : > bundles.txt
 fi
 xcodebuild -create-xcframework -library libusr_ads.dylib -output UsrAds.xcframework >/dev/null
