@@ -53,3 +53,9 @@ Testler: `tests/city_night_test.tscn`, `tests/net_city_test.tscn`, `tests/city_p
 Deneme 18 (30 Aralık 2026, `reklam` dalı): Kaçak modu şehir dışında. `CityMap.build_country()` 50 km uzun yol (ayrı önbellek: `main._country_map`), `CityWorld` kırsal çevre ve çelik bariyer. Yön şeridi açık şehirde ve kırda T kavşaklarında ve dönemeç dışlarında (`CityWorld._street_guides`). `scripts/city/city_mission.gd` (`CityMission`): `goal` = `paket` (al, 1-2 adrese teslim) ve `yaris` (siyah arabalara karşı varış); süre, rota, hedefte bekleyen polis (`GUARDS`), `CityTraffic.post/racer/tip_off`. `scripts/ui/mission_board.gd` üst şerit; mini haritada rota. Kaçak listesinde RASTGELE GÖREV (`ChaseScreen.random_job`). Yol araması 32/64 bit yuvarlama yüzünden erken bitiyordu (`_route_field`), polis artık yolu buluyor; şehir dışında polis arkadan gelir. Şehir ve yol kurulumu ayrı iş parçacığında. Testler: `mission_test` (`-- koşu [seviye]`, otopilotla kazanma oranı), `mission_shots`, `job_flow`, `country_shots`.
 
 **Play 16 (magaza-16, 31 Aralık):** deneme 18 kodundan, Play 15 ile aynı ayarlar (reklam eklentisi yok, kurgu marka tabelalar, Secrets ile imza). Sürüm kodu 16, adı 1.1.1. Yükleme: play-yukleme dalındaki iş akışı (workload identity, usr-play-yukleme hesabı) aab-derleme dalındaki imzalı paketi kapalı teste (alpha) koyar.
+
+## iOS (1 Ocak 2027)
+- `ios` dalı: `.github/workflows/ios-testflight.yml` GitHub Mac sunucusunda Godot 4.5.1 ile Xcode projesi üretir, `tools/ios_signing.py` App Store Connect API ile paket kimliği, dağıtım sertifikası ve profil hazırlar, derleme TestFlight'a yüklenir.
+- Gizli değer: `ASC_KEY_P8` (Top Potada ile aynı App Store Connect anahtarı, kimlik 9PJ9V3965R). Anahtar iş bitince silinir.
+- Paket kimliği: com.sviapp.ultimatestreetracing. App Store Connect kaydı API ile açılamaz, elle açılır.
+- İlk iPhone sürümü reklamsız (AdMob eklentisi yalnız Android).
